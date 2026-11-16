@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en-GB" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Building Forge · Forge</title>
+    <meta name="description" content="Machine-local Python and Swift build environments." />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="assets/site.css?v=4" />
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem("forge-theme-appearance");
+          var mode =
+            stored === "light" || stored === "dark" || stored === "system"
+              ? stored
+              : "system";
+          var root = document.documentElement;
+          if (mode === "light") {
+            root.classList.add("light");
+          } else if (mode === "dark") {
+            root.classList.add("dark");
+          }
+        } catch (err) {
+          /* localStorage unavailable — CSS alone follows prefers-color-scheme */
+        }
+      })();
+    </script>
+
+  </head>
+  <body>
+    <a href="#main" class="visually-hidden">Skip to content</a>
+    <header class="site-nav">
+      <div class="site-nav__inner">
+        <a class="site-nav__brand" href="index.html">Forge</a>
+        <nav class="site-nav__links" aria-label="Main navigation">
+  <a class="site-nav__link" href="index.html">Home</a>
+  <a class="site-nav__link" href="cli.html">CLI</a>
+  <a class="site-nav__link" href="app.html">Forge.app</a>
+  <a class="site-nav__link" href="hermes.html">Hermes</a>
+  <a class="site-nav__link" href="neovim.html">Neovim</a>
+  <a class="site-nav__link" href="manual.html">Manual</a>
+  <a class="site-nav__link" href="privacy.html">Privacy</a>
+  <a class="site-nav__link" href="readme.html">Readme</a>
+  <a class="site-nav__link" href="changelog.html">Changelog</a>
+  <a class="site-nav__link" href="https://github.com/SimonAB/forge" target="_blank" rel="noopener noreferrer">GitHub</a>
+</nav>
+        <div class="site-nav__actions">
+          <button
+            type="button"
+            class="theme-toggle"
+            id="theme-toggle"
+            aria-label="Toggle dark mode"
+            title="Toggle theme"
+          >
+            <span class="theme-toggle__icon theme-toggle__icon--sun" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+              </svg>
+            </span>
+            <span class="theme-toggle__icon theme-toggle__icon--moon" aria-hidden="true" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            </span>
+          </button>
+          <a
+            class="btn btn--alt"
+            href="https://github.com/SimonAB/forge"
+            target="_blank"
+            rel="noopener noreferrer"
+            >View on GitHub</a
+          >
+        </div>
+      </div>
+    </header>
+    <main id="main" class="doc-page">
+      <article class="doc-content">
+<h1 id="building-forge">Building Forge</h1>
+<h2 id="if-the-build-seems-to-stall">If the build seems to stall</h2>
+<p>A full <code>swift build</code> builds the <strong>forge</strong> CLI, which depends on <strong>swift-argument-parser</strong>. That package compiles and can run plugins (<code>GenerateManual</code>, <code>GenerateDoccReference</code>), which sometimes <strong>stall or run slowly</strong>, especially in Xcode.</p>
+<p><strong>Workarounds:</strong></p>
+<ul>
+<li>
+<p><strong>Build only the apps</strong> (fast, no plugins):
+  <code>bash
+  swift build --target forge-board --target forge-menubar</code>
+  Use this when you’re working on the board or menubar UI. The <strong>forge</strong> CLI won’t be built.</p>
+</li>
+<li>
+<p><strong>Build from Terminal</strong> instead of Xcode; plugin execution is often more reliable there.</p>
+</li>
+<li>
+<p><strong>Full build:</strong> run <code>swift build</code> and wait; the first run can take a minute or two while the argument-parser plugins compile and run.</p>
+</li>
+</ul>
+<p>The <strong>build.sh</strong> script performs one full build for the CLI, menubar and board apps.</p>
+<p>Developer flags: <code>zsh build.sh --no-clean</code> (skip <code>swift package clean</code>) and
+<code>zsh build.sh --no-launch-agent</code> (skip login agent install).</p>
+<p>To compile and verify the binaries without replacing Forge.app or loading a
+Launch Agent:</p>
+<pre><code class="language-bash">zsh build.sh --no-clean --no-install
+</code></pre>
+<p>The script passes <code>--scratch-path</code> to every SwiftPM operation. Build products
+live under <code>~/.forge-build</code>; <code>FORGE_BUILD_DIR</code> can select another local cache.
+An existing <code>.build</code> directory or symlink is left untouched. Failed cleaning
+stops the script before compilation.</p>
+<h2 id="targets">Targets</h2>
+<table>
+<thead>
+<tr>
+<th>Target</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>forge</code></td>
+<td>CLI (board, next, sync, etc.)</td>
+</tr>
+<tr>
+<td><code>forge-menubar</code></td>
+<td>Menu bar app (quick capture, sync)</td>
+</tr>
+<tr>
+<td><code>forge-board</code></td>
+<td>Standalone board app (Dock, window)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="run-after-building">Run after building</h2>
+<pre><code class="language-bash"># Board app (standalone)
+~/.forge-build/debug/forge-board
+
+# Menubar app
+~/.forge-build/debug/forge-menubar
+
+# CLI
+~/.forge-build/debug/forge board
+</code></pre>
+<h2 id="tests">Tests</h2>
+<pre><code class="language-bash">swift test
+</code></pre>
+<p>Installer helpers live in <strong>ForgeCore</strong> so the suite does not link Sparkle.
+CI runs <code>swift build</code>, <code>swift test</code>, and <code>python3 -m py_compile scripts/forge-brief.py</code>
+on pull requests and pushes to <code>main</code> (see <code>.github/workflows/ci.yml</code>).</p>
+<h2 id="per-machine-python-runtime">Per-machine Python runtime</h2>
+<p>Run <code>bash scripts/setup-python.sh</code> before using the SP helpers. The CLI and app
+prefer <code>~/.local/share/forge/venv</code>, outside Synology. Setup uses Miniforge when
+available on macOS. Do not transfer virtual environments between machines.</p>
+<p>If SwiftPM reports an artifact under an old <code>.build</code> path after a move, preserve
+the old cache and rebuild with a fresh local scratch directory. For example:</p>
+<pre><code class="language-sh">FORGE_BUILD_DIR=&quot;$HOME/.forge-build-fresh&quot; zsh build.sh --no-clean --no-install
+swift test --scratch-path &quot;$HOME/.forge-build-fresh&quot;
+</code></pre>
+<p>Successful GitHub CI applies to committed source only. Verify unpublished local
+changes before installing a rebuilt app.</p>
+      </article>
+    </main>
+    <footer class="site-footer">
+      <p>
+        <a href="index.html">Home</a>
+        · Source markdown in the
+        <a href="https://github.com/SimonAB/forge" target="_blank" rel="noopener noreferrer">repository</a>
+      </p>
+      <p>Released under the Apache License, Version 2.0.</p>
+    </footer>
+    <script src="assets/theme.js?v=4"></script>
+  </body>
+</html>

@@ -50,3 +50,10 @@ config.real.yaml
 
 # Personal templates (local copies; not part of upstream source)
 templates/
+
+# Local task/sync state stays private; retain this project's portable board state.
+.forge/*
+!.forge/kanban.toml
+
+# Synology conflict copies of compiler caches are machine-local artefacts.
+*_Conflict.build/

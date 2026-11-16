@@ -242,6 +242,11 @@ def _rewrite_internal_links(html: str) -> str:
         html,
     )
 
+    for name in ("superproductivity", "nexus"):
+        html = sub(r'href="(?:docs/)?' + name + r'\.md(#[^"]*)?"',
+                   r'href="' + name + r'.html\1"', html)
+    html = sub(r'href="(?:\.\./)?BUILD\.md(#[^"]*)?"', r'href="build.html\1"', html)
+
     return html
 
 
@@ -268,6 +273,12 @@ def build_page(
 
 
 def main() -> None:
+    for source, output, title, description in (
+        (DOCS_DIR / "superproductivity.md", "superproductivity.html", "Super Productivity", "Local task integration, planned work and deadlines."),
+        (DOCS_DIR / "nexus.md", "nexus.html", "Portable project state", "Sidecars and local tag projections."),
+        (REPO_ROOT / "BUILD.md", "build.html", "Building Forge", "Machine-local Python and Swift build environments."),
+    ):
+        build_page(source=source, out_name=output, page_title=title, description=description, active="")
     build_page(
         source=DOCS_DIR / "kanban.md",
         out_name="kanban.html",

@@ -6,13 +6,26 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Unreleased
 
+- **Portable kanban** — schema-2 sidecars use stable IDs; preserve metadata when
+  native tags are absent, reject conflicting/invalid state, and save portable
+  changes before painting local tags.
+- **Runtime and builds** — use a machine-local Python environment outside sync;
+  build with an explicit local SwiftPM scratch path and support verification
+  without installation.
+- **Super Productivity 20** — distinguish planned work from actual deadlines in
+  briefs and dashboards; retain legacy planned-date reads. Optional creates-only
+  OmniFocus imports leave existing SP tasks unmoved.
+- **File status** — filename cues preserve unrelated suffix text, refuse symlinks
+  and protected state, and do not overwrite existing files. Migration remains a
+  separate dry-run/apply operation.
+
 - **Linux** — Finder-compatible tag CLI (`scripts/linux/forge`) using the same
   binary-plist xattr payload as macOS (`user.com.apple.metadata:_kMDItemUserTags`
   plus `.forge/usertags.bplist` sidecar). See [`docs/linux.md`](docs/linux.md).
   `FinderTagStore` also dual-writes the sidecar and reads the Linux `user.` key
   when Foundation tags are empty.
 - **`forge edit`** — open files or directories in the terminal editor (vim/Neovim) using the same Herdr → tmux → GUI terminal path as board “open in Vim”. NeoVim launcher.app can call it for Finder “Open With”.
-- **`AGENTS.md` / morning brief** — OmniFocus task dates, inbox, completion, notes, and review go through OmniFocus directly (OmniJS / JXA, or Omni Group MCP when available); `forge omnifocus` remains the Finder join (snapshot, doctor, align, Refresh, column-tag mirroring). Morning GitHub checks cover all owned (non-fork) `SimonAB/` repos, not only the five primary packages.
+- **`AGENTS.md` / morning brief** — Super Productivity owns tasks when enabled; routine OmniFocus refresh/import is disabled while SP is primary. Optional OmniFocus commands remain available for deliberate legacy work. Morning GitHub checks cover all owned (non-fork) `SimonAB/` repos, not only the five primary packages.
 
 ### [0.9.3] – 2026-08-12
 

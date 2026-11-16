@@ -11,7 +11,7 @@ owns inbox, dues, capture, completion, focus, and time tracking.
 |---------|---------------------------|
 | `forge capture` / `forge tasks` | SP Inbox (`INBOX_PROJECT`); assign moves a task onto a mapped SP project |
 | Brief and dashboard inbox + dues | Live SP REST, including Inbox deadlines; dashboard joins mapped project IDs to board columns |
-| Morning pull | OF Refresh (kanban); Reminders Inbox→SP drain; `mirror-board` when `sp_column_mirror`; skips OF→`TASKS.toml` |
+| Morning pull | OF refresh skipped while SP is primary; Reminders Inbox→SP drain; `mirror-board` when `sp_column_mirror`; skips OF→`TASKS.toml` |
 | `superproductivity.primary` | OF frozen for day-to-day tasks; OF kept for column join + rollback ([of-frozen-sp-primary.md](of-frozen-sp-primary.md)) |
 | `forge move` / board drag | Optional `nexus.sp_column_mirror`: Finder-style tags (e.g. `Coding 🤖`) on SP tasks |
 
@@ -21,6 +21,15 @@ owns inbox, dues, capture, completion, focus, and time tracking.
 
 When `superproductivity.enabled` is false, capture and briefs fall back to the
 legacy task index (`.forge/tasks.db` / `TASKS.toml`).
+
+Planned work uses SP 20 `dueDay` / `dueWithTime`. Actual deadlines use
+`deadlineDay` / `deadlineWithTime`. The brief and dashboard show them separately;
+Eisenhower urgency should reflect time-sensitive consequences, not the mere
+presence of a planned date.
+
+Reminders project-list mirroring can be disabled with `reminders.enabled: false`.
+The separate Inbox-to-SP capture drain is controlled by SP being enabled, so it
+can remain available without project-list mirroring.
 
 ## Setup
 
@@ -191,7 +200,8 @@ Pending OmniFocus tasks can be copied into SP with:
 python3 scripts/of-to-sp.py --write-plugin   # dry-run + of-bulk-projects.zip
 # Upload scripts/sp-plugins/of-bulk-projects.zip in SP → Settings → Plugins
 python3 scripts/of-to-sp.py                  # confirm blocked → create
-python3 scripts/of-to-sp.py --apply          # create tasks (idempotent via [forge:of-id:…])
+python3 scripts/of-to-sp.py --apply          # create/rehome tasks (idempotent via [forge:of-id:…])
+python3 scripts/of-to-sp.py --apply --creates-only  # create missing tasks; leave existing imports unmoved
 ```
 
 While `superproductivity.primary` is true, `--apply` is refused unless you pass

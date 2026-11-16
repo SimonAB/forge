@@ -1,8 +1,9 @@
 # Forge CLI
 
 The `forge` command-line tool manages the **project** kanban board from the
-terminal: folders and **Finder tags**. Day-to-day tasks can live in OmniFocus,
-Reminders, Things, or similar. Commands read and write local state only.
+terminal: folders, portable **sidecars** and local tag projections. Super
+Productivity owns day-to-day tasks when enabled. Commands use local state and
+the configured local task integrations.
 
 ## Installing the CLI
 
@@ -30,15 +31,16 @@ forge <command> [options]
 | `forge board` | Display the kanban board |
 | `forge move` | Move a project between columns |
 | `forge project-tag` | Add, remove, or list meta / assignee Finder tags on a project folder |
+| `forge tags scrub` | Preview unrecognised local tags; `--apply` removes only the reviewed tags |
 | `forge archive` | Apply due `Completed` meta tags on Shipped projects (after the delay) |
 | `forge status` | Summary dashboard of all projects (column counts, active, URGENT) |
-| `forge dashboard` | GTD dashboard — projects, calendar, due tasks from task index (`--json` for Forge.app) |
+| `forge dashboard` | GTD dashboard — projects, calendar, planned work and actual deadlines (`--json` for Forge.app) |
 | `forge calendar` / `forge events` | List upcoming Calendar events (read-only; same command) |
 | `forge edit` | Open files/folders in the terminal editor (vim/Neovim; honours `terminal:`) |
 | `forge omnifocus` | Optional OmniFocus bridge (`doctor`, `align`, `refresh`, …) |
 | `forge reminders` | Optional Apple Reminders bridge (`list`, `status`, `show`, `refresh`, `doctor`, `align`, `paint-colours`, `paint-priorities`) |
 | `forge fs` | Nexus sidecar ↔ local tags (`doctor`, `sync`, `migrate`) — see [nexus.md](nexus.md) |
-| `forge superproductivity` | Optional Super Productivity task backend (`mirror-menu-tree` mirrors Finder folders into the SP sidebar) |
+| `forge superproductivity` | Super Productivity task integration (`mirror-menu-tree` mirrors Finder folders into the SP sidebar) |
 
 Read-only brief (Python helper, not a `forge` subcommand):
 
@@ -308,7 +310,7 @@ in Forge.app focuses the mapped SP project (see [app.md](app.md)):
 ```bash
 forge superproductivity mirror-menu-tree --dry-run
 python3 scripts/forge-sp-menu-tree.py --forge-home .          # apply menu tree
-.venv/bin/python scripts/forge-sp-focus-project.py '<id>'  # focus one project
+~/.local/share/forge/venv/bin/python scripts/forge-sp-focus-project.py '<id>'  # focus one project
 ```
 
 ```bash

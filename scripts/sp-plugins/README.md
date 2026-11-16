@@ -81,6 +81,8 @@ python3 scripts/forge-sp-menu-tree.py --forge-home .
 ## OmniFocus → SP (of-bulk-projects)
 
 One-shot import of pending OmniFocus tasks: `python3 scripts/of-to-sp.py`.
+Use `--apply --creates-only` to import only missing tasks without moving existing
+imports. The SP-primary safety gate still applies; routine re-import is disabled.
 Unmapped OF projects and Single Action Lists become new SP projects (OF titles)
 via `of-bulk-projects.zip` (same PluginAPI pattern as forge-bulk-projects). See
 [docs/superproductivity.md](../../docs/superproductivity.md).
@@ -90,7 +92,7 @@ via `of-bulk-projects.zip` (same PluginAPI pattern as forge-bulk-projects). See
 Used by Forge.app when **Open TASKS** targets Super Productivity:
 
 ```sh
-.venv/bin/python scripts/forge-sp-focus-project.py '<sp-project-id>'
+~/.local/share/forge/venv/bin/python scripts/forge-sp-focus-project.py '<sp-project-id>'
 ```
 
 See [docs/superproductivity.md](../../docs/superproductivity.md). The old path

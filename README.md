@@ -23,10 +23,14 @@ Project folders · Finder tags · optional task apps · no Forge-hosted servers.
 
 ---
 
-Forge is a **kanban board** for projects, backed by **Finder tags** on ordinary
-folders. Day-to-day tasks can live in **OmniFocus** (optional bridge),
-**Reminders** (optional EventKit backend), **Things**, or another app. Local-first:
-projects stay in your directories.
+Forge is a **kanban board** for projects in ordinary folders. Portable project
+state lives in `.forge/kanban.toml`; Finder tags on macOS and xattrs on Linux
+show that state locally. With **Super Productivity** enabled, SP owns tasks,
+planned work, deadlines and time tracking. Optional OmniFocus and Reminders
+bridges remain available for other configurations.
+
+See [Super Productivity setup](docs/superproductivity.md),
+[portable state](docs/nexus.md) and [build instructions](BUILD.md).
 
 ## Who is Forge for?
 
@@ -37,8 +41,8 @@ files.
 Forge works well if you:
 
 - Prefer plain-text systems you can search and version-control with git, alongside Finder tags.
-- Want **project** state driven by Finder tags (including assignees as `#Person` tags).
-- Want a kanban view for projects, with day-to-day tasks optionally in OmniFocus, Reminders, Things, or similar.
+- Want portable **project** state with Finder tags, including assignees as `#Person` tags.
+- Want a project board alongside Super Productivity for day-to-day tasks.
 - Care about local-first privacy: Forge uses no hosted servers.
 
 For a longer tour of concepts and workflows, see the user manual in
@@ -119,14 +123,18 @@ application folders; it never sends any data off your Mac. See
 - Python 3 with Pillow (`pip3 install Pillow`) if you want the generated app icon
   (Forge will still work without this; a default icon is used).
 
-Run `build.sh` once per Mac after your Forge directory has synchronised (for
-example via iCloud Drive or git). Your tasks and configuration remain plain-text
-files in the Forge directory, shared across machines however you choose to sync.
+Run `bash scripts/setup-python.sh` and `zsh build.sh` once per Mac after the
+source has synchronised. Python and Swift build environments stay machine-local.
+Project sidecars travel with their folders; keep `config.yaml`, credentials and
+caches private. SP task data uses SP’s own storage and synchronisation.
+
+SP planned work and actual deadlines are displayed separately in the brief and
+dashboard. A scheduled date alone does not establish urgency.
 
 ## Privacy and data model
 
 - All projects are ordinary directories under your configured workspace roots.
-  Kanban state is stored as **Finder tags** on those directories.
+  Portable kanban state is stored in `.forge/kanban.toml`; native tags are local projections.
 - Forge keeps small local caches for performance. It does not require any Forge-hosted
   backend.
 - You are free to keep the Forge directory under git, on an encrypted volume,

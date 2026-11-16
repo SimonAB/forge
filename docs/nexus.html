@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en-GB" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Portable project state · Forge</title>
+    <meta name="description" content="Sidecars and local tag projections." />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="assets/site.css?v=4" />
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem("forge-theme-appearance");
+          var mode =
+            stored === "light" || stored === "dark" || stored === "system"
+              ? stored
+              : "system";
+          var root = document.documentElement;
+          if (mode === "light") {
+            root.classList.add("light");
+          } else if (mode === "dark") {
+            root.classList.add("dark");
+          }
+        } catch (err) {
+          /* localStorage unavailable — CSS alone follows prefers-color-scheme */
+        }
+      })();
+    </script>
+
+  </head>
+  <body>
+    <a href="#main" class="visually-hidden">Skip to content</a>
+    <header class="site-nav">
+      <div class="site-nav__inner">
+        <a class="site-nav__brand" href="index.html">Forge</a>
+        <nav class="site-nav__links" aria-label="Main navigation">
+  <a class="site-nav__link" href="index.html">Home</a>
+  <a class="site-nav__link" href="cli.html">CLI</a>
+  <a class="site-nav__link" href="app.html">Forge.app</a>
+  <a class="site-nav__link" href="hermes.html">Hermes</a>
+  <a class="site-nav__link" href="neovim.html">Neovim</a>
+  <a class="site-nav__link" href="manual.html">Manual</a>
+  <a class="site-nav__link" href="privacy.html">Privacy</a>
+  <a class="site-nav__link" href="readme.html">Readme</a>
+  <a class="site-nav__link" href="changelog.html">Changelog</a>
+  <a class="site-nav__link" href="https://github.com/SimonAB/forge" target="_blank" rel="noopener noreferrer">GitHub</a>
+</nav>
+        <div class="site-nav__actions">
+          <button
+            type="button"
+            class="theme-toggle"
+            id="theme-toggle"
+            aria-label="Toggle dark mode"
+            title="Toggle theme"
+          >
+            <span class="theme-toggle__icon theme-toggle__icon--sun" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+              </svg>
+            </span>
+            <span class="theme-toggle__icon theme-toggle__icon--moon" aria-hidden="true" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            </span>
+          </button>
+          <a
+            class="btn btn--alt"
+            href="https://github.com/SimonAB/forge"
+            target="_blank"
+            rel="noopener noreferrer"
+            >View on GitHub</a
+          >
+        </div>
+      </div>
+    </header>
+    <main id="main" class="doc-page">
+      <article class="doc-content">
+<h1 id="forge-as-nexus">Forge as nexus</h1>
+<p>Forge is the <strong>project kanban nexus</strong>: one column (and meta/assignee tags) per
+project folder. Portable state travels with the folder; each OS paints native
+attributes locally. OmniFocus and Super Productivity are <strong>subordinate</strong> joins,
+not competing boards of record.</p>
+<h2 id="authority">Authority</h2>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;project&gt;/.forge/kanban.toml</code></td>
+<td>Portable canonical column + meta + assignees (git / Dropbox / LocalSend)</td>
+</tr>
+<tr>
+<td>Finder tags (macOS)</td>
+<td>Local projection</td>
+</tr>
+<tr>
+<td><code>user.xdg.tags</code> (Linux)</td>
+<td>Local projection (same tag strings as <code>config.yaml</code>)</td>
+</tr>
+<tr>
+<td>OmniFocus</td>
+<td>macOS column mirror on linked tasks (<code>sync_on_move</code> / Refresh pull)</td>
+</tr>
+<tr>
+<td>Super Productivity</td>
+<td>Sole task store when enabled; optional Finder-style column tag mirror</td>
+</tr>
+</tbody>
+</table>
+<h2 id="sidecar-schema-v2">Sidecar schema (v2)</h2>
+<pre><code class="language-toml">schema = 2
+column = &quot;coding&quot;
+meta = [&quot;urgent&quot;]
+assignees = [&quot;alice&quot;]
+updated_at = &quot;2026-09-06T10:00:00Z&quot;
+source = &quot;forge-move&quot;
+</code></pre>
+<p><code>source</code> is one of: <code>forge-move</code>, <code>project-tag</code>, <code>fs-import</code>, <code>of-refresh</code>, <code>migrate</code>, <code>fs-sync</code>.</p>
+<p>Schema 2 is the sole portable authority. Its ASCII IDs are resolved through
+<code>board.columns[].id</code> and <code>board.meta_tags[].id</code> in <code>config.yaml</code>; Finder and
+<code>user.xdg.tags</code> retain the configured emoji display tags as replaceable local
+paint. Schema-1 sidecars remain readable for compatibility, but must be fully
+resolvable before they are upgraded: unknown display values are reported rather
+than discarded. <code>workflow_tag</code> is schema-1-only and is never written in schema 2.</p>
+<h2 id="write-path">Write path</h2>
+<p><code>forge move</code> and board drag go through <strong>KanbanNexus</strong>: when <code>nexus.sidecar_enabled</code>
+is true, Forge writes the sidecar before local tag paint, then runs OF / Reminders /
+optional SP column mirror hooks.</p>
+<h2 id="after-sharing-folders">After sharing folders</h2>
+<p>Dropbox, git, and LocalSend do <strong>not</strong> translate Finder tags ↔ Linux xattrs.
+After sync settles:</p>
+<pre><code class="language-bash">forge fs doctor          # sidecar ↔ tags drift
+forge fs sync --apply    # paint local tags from sidecar (default)
+forge fs sync --prefer finder --apply   # promote local tags into sidecar
+forge fs migrate         # bootstrap sidecars from current tags (dry-run default)
+</code></pre>
+<p>Do not use timestamps as a conflict resolver. If Drive/Dropbox produces a
+conflicted sidecar copy or portable values disagree, retain both files and make
+an explicit state decision before applying a repair.</p>
+<p><code>forge tags scrub</code> is a dry-run allowlist audit. It reports the path, tag, and
+reason for each removable local tag; <code>--apply</code> is an explicit destructive
+follow-up and never rewrites the portable TOML.</p>
+<h2 id="file-level-pipeline-cues">File-level pipeline cues</h2>
+<p>For ordinary files (never project directories or <code>.forge</code> state), use filename
+tokens immediately before the extension: <code>--sent</code>, <code>--merged</code>, <code>--downloaded</code>,
+and <code>--obsolete</code>. These cues are independent of the project kanban and do not
+enter <code>kanban.toml</code>.</p>
+<h2 id="refresh-order-when-sidecar-sync-on-refresh-is-on">Refresh order (when sidecar sync on refresh is on)</h2>
+<ol>
+<li>Sidecar → local tags (<code>forge fs</code> paint)</li>
+<li>OmniFocus → Finder (existing)</li>
+<li>Reminders (existing; skips folders OF already updated)</li>
+</ol>
+<h2 id="dual-os">Dual OS</h2>
+<ul>
+<li><strong>macOS:</strong> Forge.app + CLI; Finder tags; optional OF / Reminders.</li>
+<li><strong>Omarchy / Linux:</strong> CLI (<code>forge board</code>, <code>forge move</code>, <code>forge fs</code>, dashboard script);
+  <code>user.xdg.tags</code>; SP via local REST. No OmniFocus/Reminders.</li>
+</ul>
+<p>Enable in <code>config.yaml</code>:</p>
+<pre><code class="language-yaml">nexus:
+  sidecar_enabled: true
+  prefer_sidecar: true
+  sync_sidecar_on_refresh: true
+  sp_column_mirror: false
+</code></pre>
+<h2 id="task-backends">Task backends</h2>
+<p>With <code>superproductivity.enabled</code>, <strong>Super Productivity is the sole task store</strong>
+(inbox, dues, capture, briefs). Forge stays the <strong>kanban nexus</strong>. Map folder
+names to SP project ids in <code>config.yaml</code>. Local REST cannot create projects
+(<code>POST /projects</code> → 404); create them in the app or via Plugin API
+<code>addProject</code> (see <a href="superproductivity.html">superproductivity.md</a> and
+<code>scripts/sp-plugins/</code>). Optional <code>nexus.sp_column_mirror</code> paints Finder-style
+column tags onto SP tasks on <code>forge move</code> / board drag. Morning review can drain
+Apple Reminders <strong>Inbox</strong> into SP via <code>scripts/reminders-capture-drain.sh</code>
+(independent of the project-list <code>forge reminders</code> bridge).</p>
+<p>Forge.app <strong>Open TASKS</strong> (board tick icon / context menu) opens the preferred
+task manager and, for SP, focuses the mapped project
+(<a href="app.html">app.md</a>, <a href="superproductivity.html">superproductivity.md</a>).</p>
+<p>Legacy <code>TASKS.toml</code> / <code>.forge/tasks.db</code> remain on disk when SP is enabled but are
+not authoritative. OmniFocus task import skips mapped SP projects. Full cutover
+notes and planned retirement of the TOML path: <a href="superproductivity.html">superproductivity.md</a>.</p>
+<h2 id="visual-board">Visual board</h2>
+<p>macOS keeps Forge.app. On Linux use <code>forge board</code> / <code>python3 scripts/forge-dashboard.py</code>.
+Do not treat SP’s task kanban as the portfolio board of record.</p>
+      </article>
+    </main>
+    <footer class="site-footer">
+      <p>
+        <a href="index.html">Home</a>
+        · Source markdown in the
+        <a href="https://github.com/SimonAB/forge" target="_blank" rel="noopener noreferrer">repository</a>
+      </p>
+      <p>Released under the Apache License, Version 2.0.</p>
+    </footer>
+    <script src="assets/theme.js?v=4"></script>
+  </body>
+</html>

@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en-GB" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Super Productivity · Forge</title>
+    <meta name="description" content="Local task integration, planned work and deadlines." />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="assets/site.css?v=4" />
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem("forge-theme-appearance");
+          var mode =
+            stored === "light" || stored === "dark" || stored === "system"
+              ? stored
+              : "system";
+          var root = document.documentElement;
+          if (mode === "light") {
+            root.classList.add("light");
+          } else if (mode === "dark") {
+            root.classList.add("dark");
+          }
+        } catch (err) {
+          /* localStorage unavailable — CSS alone follows prefers-color-scheme */
+        }
+      })();
+    </script>
+
+  </head>
+  <body>
+    <a href="#main" class="visually-hidden">Skip to content</a>
+    <header class="site-nav">
+      <div class="site-nav__inner">
+        <a class="site-nav__brand" href="index.html">Forge</a>
+        <nav class="site-nav__links" aria-label="Main navigation">
+  <a class="site-nav__link" href="index.html">Home</a>
+  <a class="site-nav__link" href="cli.html">CLI</a>
+  <a class="site-nav__link" href="app.html">Forge.app</a>
+  <a class="site-nav__link" href="hermes.html">Hermes</a>
+  <a class="site-nav__link" href="neovim.html">Neovim</a>
+  <a class="site-nav__link" href="manual.html">Manual</a>
+  <a class="site-nav__link" href="privacy.html">Privacy</a>
+  <a class="site-nav__link" href="readme.html">Readme</a>
+  <a class="site-nav__link" href="changelog.html">Changelog</a>
+  <a class="site-nav__link" href="https://github.com/SimonAB/forge" target="_blank" rel="noopener noreferrer">GitHub</a>
+</nav>
+        <div class="site-nav__actions">
+          <button
+            type="button"
+            class="theme-toggle"
+            id="theme-toggle"
+            aria-label="Toggle dark mode"
+            title="Toggle theme"
+          >
+            <span class="theme-toggle__icon theme-toggle__icon--sun" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+              </svg>
+            </span>
+            <span class="theme-toggle__icon theme-toggle__icon--moon" aria-hidden="true" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            </span>
+          </button>
+          <a
+            class="btn btn--alt"
+            href="https://github.com/SimonAB/forge"
+            target="_blank"
+            rel="noopener noreferrer"
+            >View on GitHub</a
+          >
+        </div>
+      </div>
+    </header>
+    <main id="main" class="doc-page">
+      <article class="doc-content">
+<h1 id="super-productivity">Super Productivity</h1>
+<p>Forge is the project kanban <strong>nexus</strong> (<a href="nexus.html">nexus.md</a>). When
+<code>superproductivity.enabled</code> is true, <strong>Super Productivity is the sole task
+store</strong>. Forge owns portfolio columns (sidecar + Finder / <code>user.xdg.tags</code>); SP
+owns inbox, dues, capture, completion, focus, and time tracking.</p>
+<h2 id="current-behaviour">Current behaviour</h2>
+<table>
+<thead>
+<tr>
+<th>Concern</th>
+<th>Behaviour when SP enabled</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>forge capture</code> / <code>forge tasks</code></td>
+<td>SP Inbox (<code>INBOX_PROJECT</code>); assign moves a task onto a mapped SP project</td>
+</tr>
+<tr>
+<td>Brief and dashboard inbox + dues</td>
+<td>Live SP REST, including Inbox deadlines; dashboard joins mapped project IDs to board columns</td>
+</tr>
+<tr>
+<td>Morning pull</td>
+<td>OF refresh skipped while SP is primary; Reminders Inbox→SP drain; <code>mirror-board</code> when <code>sp_column_mirror</code>; skips OF→<code>TASKS.toml</code></td>
+</tr>
+<tr>
+<td><code>superproductivity.primary</code></td>
+<td>OF frozen for day-to-day tasks; OF kept for column join + rollback (<a href="of-frozen-sp-primary.md">of-frozen-sp-primary.md</a>)</td>
+</tr>
+<tr>
+<td><code>forge move</code> / board drag</td>
+<td>Optional <code>nexus.sp_column_mirror</code>: Finder-style tags (e.g. <code>Coding 🤖</code>) on SP tasks</td>
+</tr>
+</tbody>
+</table>
+<p>| <strong>Open TASKS</strong> (board) | Opens / focuses the mapped SP project (Preferences → General) |
+| <code>TASKS.toml</code> / <code>.forge/tasks.db</code> | Left on disk; <strong>not</strong> authoritative; not written by capture when SP is on |
+| OmniFocus task import | Skips folders listed in <code>superproductivity.project_ids</code> |</p>
+<p>When <code>superproductivity.enabled</code> is false, capture and briefs fall back to the
+legacy task index (<code>.forge/tasks.db</code> / <code>TASKS.toml</code>).</p>
+<p>Planned work uses SP 20 <code>dueDay</code> / <code>dueWithTime</code>. Actual deadlines use
+<code>deadlineDay</code> / <code>deadlineWithTime</code>. The brief and dashboard show them separately;
+Eisenhower urgency should reflect time-sensitive consequences, not the mere
+presence of a planned date.</p>
+<p>Reminders project-list mirroring can be disabled with <code>reminders.enabled: false</code>.
+The separate Inbox-to-SP capture drain is controlled by SP being enabled, so it
+can remain available without project-list mirroring.</p>
+<h2 id="setup">Setup</h2>
+<p>Install the Python helpers once from Forge's directory (Python 3.11 or later):</p>
+<pre><code class="language-sh">bash scripts/setup-python.sh
+source ~/.local/share/forge/venv/bin/activate
+</code></pre>
+<p>The runtime lives outside the synchronised repository at
+<code>~/.local/share/forge/venv</code>. On macOS the setup script prefers Miniforge;
+<code>FORGE_BOOTSTRAP_PYTHON</code> can select another interpreter. Re-run setup on each
+machine rather than copying a virtual environment through Synology. The CLI,
+app and morning pull prefer this runtime; a working repository <code>.venv</code> remains
+a compatibility fallback.</p>
+<ol>
+<li>Install the stable desktop app (validated against 20.0.0 local REST).</li>
+<li>Enable <strong>Settings → Misc → Local REST API</strong> (<code>http://127.0.0.1:3876</code>).</li>
+<li>Store the token (never put it in <code>config.yaml</code> or shell history):</li>
+</ol>
+<pre><code class="language-sh">python3 scripts/forge-superproductivity.py --forge-home . setup-token
+# or: forge superproductivity setup-token
+</code></pre>
+<ol start="4">
+<li>Ensure every Forge board folder has an SP project with the <strong>exact</strong> folder
+   title, then map ids under <code>superproductivity.project_ids</code>.</li>
+</ol>
+<pre><code class="language-yaml">superproductivity:
+  enabled: true
+  endpoint: http://127.0.0.1:3876
+  timeout: 5
+  project_ids:
+    Forge: &quot;…&quot;
+    CausalDynamics.jl: &quot;…&quot;
+</code></pre>
+<h3 id="open-tasks-board-sp-project">Open TASKS (board → SP project)</h3>
+<p>Forge.app <strong>Open TASKS</strong> (board card <strong>tick</strong> icon, context menu, or dashboard
+project click) opens the preferred task manager. Preference:
+<strong>Forge → Preferences… → General → Open TASKS opens</strong> (UserDefaults; Auto by
+default).</p>
+<table>
+<thead>
+<tr>
+<th>Preference</th>
+<th>Behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Auto</td>
+<td>SP if enabled → Reminders if enabled → OmniFocus if enabled → <code>TASKS.toml</code></td>
+</tr>
+<tr>
+<td>Super Productivity</td>
+<td>Focus mapped project in SP (see below)</td>
+</tr>
+<tr>
+<td>OmniFocus / Reminders</td>
+<td>Activate that app</td>
+</tr>
+<tr>
+<td>TASKS.toml (editor)</td>
+<td>Open <code>&lt;project&gt;/TASKS.toml</code> in the preferred editor</td>
+</tr>
+</tbody>
+</table>
+<p>With Super Productivity selected (or Auto while <code>superproductivity.enabled</code>),
+Forge focuses <code>#/project/&lt;id&gt;/tasks</code> via <code>scripts/forge-sp-focus-project.py</code>
+(Chrome DevTools Protocol). That needs a <code>project_ids</code> entry for the folder.</p>
+<pre><code class="language-sh"># Manual focus (same helper the app uses)
+~/.local/share/forge/venv/bin/python scripts/forge-sp-focus-project.py '&lt;sp-project-id&gt;'
+</code></pre>
+<p>The first focus in a session may relaunch SP with <code>--remote-debugging-port=9222</code>
+if CDP is unavailable; later focuses reuse that session. Forge requests a graceful
+quit and waits for exit. If SP does not exit within the bounded wait, opening
+fails without force-killing the app. Dependencies are checked before quitting.</p>
+<p>See <a href="app.html">app.md</a>.</p>
+<h3 id="creating-sp-projects-local-rest-cannot">Creating SP projects (Local REST cannot)</h3>
+<p>Local REST exposes <code>GET /projects</code> only. <code>POST /projects</code> returns <strong>404</strong>.
+Create projects:</p>
+<ul>
+<li><strong>In the app</strong> (exact folder titles), or</li>
+<li><strong>Plugin API</strong> <code>addProject</code> (e.g. one-shot Forge plugin below).</li>
+</ul>
+<p>Bulk helper (rebuilds the missing-title list from the live board):</p>
+<pre><code class="language-sh">python3 scripts/sp-plugins/build_forge_bulk_projects.py
+# Upload scripts/sp-plugins/forge-bulk-projects.zip
+#   Super Productivity → Settings → Plugins → Upload Plugin → enable
+</code></pre>
+<p>See <a href="../scripts/sp-plugins/README.md">sp-plugins/README.md</a>. After projects
+exist, copy ids into <code>project_ids</code> (or re-run a title→id match against
+<code>forge superproductivity list</code>).</p>
+<p>Do <strong>not</strong> use a full SP backup JSON to invent projects unless you intend a
+<strong>full replace</strong> of SP state.</p>
+<h3 id="project-folders-sidebar-hierarchy">Project folders (sidebar hierarchy)</h3>
+<p>Local REST has no folder API. SP nests projects in <code>menuTree.projectTree</code>.
+Nesting simply mirrors Finder paths under <code>~/Documents</code> (e.g.
+<code>Work/Projects/Apodemus/…</code>). Re-apply after you rearrange folders:</p>
+<pre><code class="language-sh"># Preview
+forge superproductivity mirror-menu-tree --dry-run
+# or: python3 scripts/forge-sp-menu-tree.py --forge-home . --dry-run
+
+# Apply (relaunches SP briefly with CDP; needs websocket-client)
+bash scripts/setup-python.sh
+~/.local/share/forge/venv/bin/python scripts/forge-sp-menu-tree.py --forge-home .
+# or: forge superproductivity mirror-menu-tree
+</code></pre>
+<p>Then quit and reopen Super Productivity normally. <code>project_ids</code> still match on
+<strong>folder name</strong>, not path.</p>
+<h2 id="capture-assign-briefs">Capture, assign, briefs</h2>
+<pre><code class="language-sh">forge capture &quot;Reply to Rivka&quot; --source assistant   # → SP Inbox
+forge tasks inbox
+forge tasks assign &lt;sp-id&gt; &quot;Forge&quot;                  # requires project_ids entry
+forge tasks complete &lt;sp-id&gt;
+python3 scripts/forge-brief.py --calendar-days 1    # inbox + dues from SP
+</code></pre>
+<p><code>forge tasks assign</code> fails clearly if the folder has no <code>project_ids</code> entry.
+Notes may carry <code>[forge:source:…]</code>. Super Productivity blocks the <code>message://</code>
+scheme ("Link blocked: unsafe URL scheme"), so Mail captures store:</p>
+<ul>
+<li><code>&lt;!-- forge:uri:message://… --&gt;</code> for the <strong>Forge Mail Open</strong> plugin and
+  <code>forge tasks open</code></li>
+<li>a sidecar HTML trampoline under <code>.forge/mail-open/</code> (written by capture and
+  by the plugin); the standing plugin also keeps a permanent Links &amp; Files
+  <strong>Open in Mail</strong> FILE attachment pointing at that HTML</li>
+</ul>
+<p>Install <strong><code>forge-mail-open.zip</code></strong> (v2+) on <strong>macOS only</strong>. Allow <strong>Node
+execution</strong> when SP prompts. On boot / task change it syncs the Links &amp; Files
+row; the header button <strong>Open in Mail</strong> opens the Mail <strong>message object</strong> by
+Message-Id (no browser flash). Clicking the Links &amp; Files FILE may flash the
+default browser. Linux / Omarchy: omit until a local mail client and open path
+are defined.</p>
+<pre><code class="language-sh">python3 scripts/sp-plugins/build_forge_mail_open.py
+# Upload scripts/sp-plugins/forge-mail-open.zip in SP → Settings → Plugins
+</code></pre>
+<p>Ordinary <code>https://</code> links remain <code>[host](https://…)</code>.</p>
+<h3 id="context-capture-services-cli">Context capture (Services + CLI)</h3>
+<p>Forge.app ships a macOS Service <strong>Capture to Forge Inbox</strong> that resolves by
+context: Finder files → Mail selection (<code>message://</code>) → browser tab URL
+(Safari / Chrome family) → selected text. Selected text is stored as a <strong>note</strong>
+when a richer primary exists. <strong>Capture Mail Message to Forge</strong> is the same
+engine with <code>--prefer mail</code> (for old shortcuts).</p>
+<p>Portable CLI (works on Linux without Mail/browser frontmost detection):</p>
+<pre><code class="language-sh">python3 scripts/forge-capture.py service --prefer auto --file ~/doc.pdf
+python3 scripts/forge-capture.py service --prefer auto --text &quot;https://example.com&quot;
+</code></pre>
+<p>See <a href="app.html">app.md</a> and <a href="omarchy.md">omarchy.md</a>.</p>
+<h3 id="omnifocus-super-productivity-one-shot">OmniFocus → Super Productivity (one-shot)</h3>
+<p>Pending OmniFocus tasks can be copied into SP with:</p>
+<pre><code class="language-sh">python3 scripts/of-to-sp.py --write-plugin   # dry-run + of-bulk-projects.zip
+# Upload scripts/sp-plugins/of-bulk-projects.zip in SP → Settings → Plugins
+python3 scripts/of-to-sp.py                  # confirm blocked → create
+python3 scripts/of-to-sp.py --apply          # create/rehome tasks (idempotent via [forge:of-id:…])
+python3 scripts/of-to-sp.py --apply --creates-only  # create missing tasks; leave existing imports unmoved
+</code></pre>
+<p>While <code>superproductivity.primary</code> is true, <code>--apply</code> is refused unless you pass
+<code>--allow-while-primary</code> (dogfood: do not re-import on a schedule). See
+<a href="of-frozen-sp-primary.md">of-frozen-sp-primary.md</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Source</th>
+<th>Destination</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Forge-linked / aliased folder with an SP project</td>
+<td>That mapped SP project</td>
+</tr>
+<tr>
+<td>OF project or Single Action List with no SP project yet</td>
+<td><strong>New</strong> SP project titled as in OmniFocus (plugin creates it)</td>
+</tr>
+<tr>
+<td>True Inbox (no containing project)</td>
+<td>SP Inbox</td>
+</tr>
+</tbody>
+</table>
+<p>Local REST cannot create projects; the generated plugin uses <code>PluginAPI.addProject</code>.
+Re-runs skip tasks already marked <code>[forge:of-id:&lt;omnifocus-id&gt;]</code> in SP notes.</p>
+<h3 id="omnifocus-recurrence-sp-repeat-configs">OmniFocus recurrence → SP repeat configs</h3>
+<p>Imported pending tasks do <strong>not</strong> keep OmniFocus repetition via Local REST
+(upstream limitation). After import, attach SP <code>taskRepeatCfg</code> schedules from
+OF RRULEs with:</p>
+<pre><code class="language-sh">python3 scripts/of-to-sp-repeats.py          # dry-run
+~/.local/share/forge/venv/bin/python scripts/of-to-sp-repeats.py --apply   # CDP write + reload
+</code></pre>
+<p>This writes IndexedDB <code>state_cache</code> (same technique as menu-tree mirror). Series
+with multiple OF instances (e.g. deferred copies) collapse to one SP repeat
+config. Complex RRULEs are approximated; check warnings in the dry-run.</p>
+<h3 id="eisenhower-tags-from-of-flags-forge-urgent">Eisenhower tags from OF flags / Forge URGENT</h3>
+<pre><code class="language-sh">python3 scripts/of-eisenhower-tags.py          # dry-run
+python3 scripts/of-eisenhower-tags.py --apply  # write SP tagIds
+</code></pre>
+<p>Maps OmniFocus <strong>flagged</strong> pending tasks → SP tag <code>important</code> (<code>EM_IMPORTANT</code>),
+and open tasks in Forge <strong>URGENT ⚠️</strong> projects → SP tag <code>urgent</code> (<code>EM_URGENT</code>).</p>
+<h3 id="apple-reminders-inbox-sp-inbox">Apple Reminders Inbox → SP Inbox</h3>
+<p>Super Productivity does not watch Apple Reminders. To approximate OmniFocus’s
+Reminders capture, drain the Reminders list <strong><code>Inbox</code></strong> into SP with:</p>
+<pre><code class="language-sh">bash scripts/reminders-capture-drain.sh              # capture + mark completed
+bash scripts/reminders-capture-drain.sh --dry-run    # JSON preview only
+</code></pre>
+<p>Each incomplete item becomes <code>forge capture … --source reminders</code> (SP Inbox).
+On success the reminder is marked completed so the next run does not duplicate
+it. Single-line URI notes are passed as <code>--link</code>; other notes as <code>--note</code>.
+Stdout is a JSON summary (<code>scanned</code> / <code>captured</code> / <code>completed</code> / <code>failed</code>).</p>
+<p>The drain keeps <code>.forge/reminders-capture-receipts.json</code> and a process lock.
+After a confirmed capture, retries complete the original reminder using the
+saved SP ID instead of creating another task. This also applies to
+<code>--no-complete</code>. Dry runs write no receipts.</p>
+<p>A pending receipt (<code>sp_id: null</code>) means capture was interrupted or could not be
+confirmed. The drain leaves the reminder incomplete and refuses to recapture it.
+To reconcile, stop drain automations, inspect SP, and either enter the existing
+task's actual ID in that receipt or remove the receipt only after confirming
+that capture did not create a task. Receipts are local and excluded from git;
+they coordinate drains on this machine, not on multiple machines.</p>
+<p><code>bash scripts/morning-review-pull.sh</code> runs this drain automatically when
+<code>superproductivity.enabled</code> is true (before <code>forge-brief.py</code>), soft-failing if
+SP is down. A Shortcuts automation can also <strong>Run Shell Script</strong> with the
+absolute path (schedule or menu bar). SP must be running (Local REST). This path
+is independent of Forge’s project-list Reminders bridge (<code>forge reminders</code>).</p>
+<h2 id="column-mirror">Column mirror</h2>
+<p>With <code>nexus.sp_column_mirror: true</code>, <code>forge move</code> and board drag paint
+Finder-style column tags onto open tasks in the mapped SP project. The morning
+pull also runs a full-board reconcile (<code>mirror-board</code>) so overnight drift is
+corrected before <code>forge-brief.py</code>. Create those tags in SP first (same strings
+as <code>board.columns[].tag</code>); REST cannot create tags.</p>
+<pre><code class="language-sh"># One project
+python3 scripts/forge-superproductivity.py --forge-home . mirror-column Forge Coding \
+  --tag &quot;Coding 🤖&quot; --kanban-tag &quot;Watch 👁️&quot; --kanban-tag &quot;Plan 📐&quot; # …
+
+# All mapped board projects (respects nexus.sp_column_mirror; --force to override)
+python3 scripts/forge-superproductivity.py --forge-home . --json mirror-board
+</code></pre>
+<h2 id="optional-legacy-toml-bridge">Optional legacy TOML bridge</h2>
+<p>Mapped pilots can still three-way sync against <code>TASKS.toml</code> for migration:</p>
+<pre><code class="language-sh">python3 scripts/forge-superproductivity.py --forge-home . --json status
+python3 scripts/forge-superproductivity.py --forge-home . --json doctor
+python3 scripts/forge-superproductivity.py --forge-home . --json sync --apply Forge
+</code></pre>
+<p>Durations are milliseconds in SP and whole minutes in <code>TASKS.toml</code>. Date-only
+work allocations use <code>dueDay</code>; timed work allocations use <code>dueWithTime</code>. Actual
+deadlines use <code>deadlineDay</code> / <code>deadlineWithTime</code>. The adapter reads legacy
+<code>plannedAt</code> as a fallback, but writes current fields. Briefs and dashboards keep
+planned work separate from overdue/deadline counts. A scheduled date does not
+establish urgency. Sync never auto-deletes. Prefer <strong>one task backend per project</strong>.</p>
+<h2 id="planned-not-yet-shipped">Planned (not yet shipped)</h2>
+<p>Agreed direction; do not assume these exist until implemented:</p>
+<ol>
+<li><strong>Retire day-to-day <code>TASKS.toml</code> use</strong> — stop recommending ingest/due for active
+   work; leave existing files on disk until explicitly deleted.</li>
+<li><strong>Soft-deprecate</strong> <code>forge-tasks-world.py</code> due/ingest paths when SP is enabled
+   (or thin shims that read SP).</li>
+<li><strong>No mass-delete</strong> of <code>TASKS.toml</code> without an explicit request.</li>
+</ol>
+<h2 id="safety-notes">Safety notes</h2>
+<ul>
+<li>Token: macOS Keychain service <code>forge-superproductivity</code>; Linux <code>secret-tool</code> or
+  <code>~/.config/forge/superproductivity.token</code>.</li>
+<li>Loopback-only endpoint; redirects refused; failures redacted.</li>
+<li>SP must be running for capture and SP-backed briefs.</li>
+<li>SP supports only one-level subtasks.</li>
+<li>Rotate the API token if it was ever pasted into chat or logs.</li>
+</ul>
+      </article>
+    </main>
+    <footer class="site-footer">
+      <p>
+        <a href="index.html">Home</a>
+        · Source markdown in the
+        <a href="https://github.com/SimonAB/forge" target="_blank" rel="noopener noreferrer">repository</a>
+      </p>
+      <p>Released under the Apache License, Version 2.0.</p>
+    </footer>
+    <script src="assets/theme.js?v=4"></script>
+  </body>
+</html>

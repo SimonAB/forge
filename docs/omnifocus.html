@@ -84,11 +84,20 @@
     <main id="main" class="doc-page">
       <article class="doc-content">
 <h1 id="omnifocus-optional">OmniFocus (optional)</h1>
-<p>Forge tracks <strong>projects</strong> with Finder-tag kanban. Day-to-day <strong>tasks</strong> can live in
-OmniFocus, <a href="reminders.html">Reminders</a>, Things, or another app.</p>
+<p>Forge is the project kanban <strong>nexus</strong> (<a href="nexus.html">nexus.md</a>). When
+<code>superproductivity.enabled</code> is true, <strong>Super Productivity is the sole task
+store</strong> (<a href="superproductivity.html">superproductivity.md</a>); OmniFocus remains a
+<strong>macOS-only</strong> subordinate column join on linked tasks/projects. With
+<code>superproductivity.primary: true</code>, treat OmniFocus as <strong>frozen</strong> for day-to-day
+tasks during dogfooding — see <a href="of-frozen-sp-primary.md">of-frozen-sp-primary.md</a>.
+Otherwise day-to-day tasks may live in OmniFocus, <a href="reminders.html">Reminders</a>,
+Things, or another app.</p>
 <p>This page is the OmniFocus bridge: it keeps <em>project</em> columns in step with
 OmniFocus via Omni Automation (OmniJS). Mutating commands default to <strong>dry-run</strong>.
-Apple Reminders is the other optional task backend (<a href="reminders.html">reminders.md</a>).</p>
+Apple Reminders is the other optional macOS task backend (<a href="reminders.html">reminders.md</a>).
+When <code>nexus.sync_sidecar_on_refresh</code> is on, Refresh paints sidecar → local tags
+<strong>before</strong> OmniFocus → Finder. Mapped SP projects are skipped by the OmniFocus
+→ <code>TASKS.toml</code> importer.</p>
 <h2 id="enable">Enable</h2>
 <p>Set <code>omnifocus.enabled: true</code> in <code>config.yaml</code>, or open
 <strong>Forge → Preferences → OmniFocus</strong>.</p>

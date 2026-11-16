@@ -267,10 +267,23 @@ Reminders is enabled and the snapshot is eligible: <code>incompleteCount</code>,
 </tbody>
 </table>
 <p>See <a href="../config.sample.yaml">config.sample.yaml</a>.</p>
+<h2 id="apple-reminders-inbox-super-productivity">Apple Reminders Inbox → Super Productivity</h2>
+<p>This page is the <strong>project-list</strong> bridge (<code>forge reminders</code>). It does not move
+ordinary reminders into Super Productivity.</p>
+<p>When <code>superproductivity.enabled</code> is true, Siri / Quick / Apple Reminders
+captures sitting on the Reminders list titled <strong><code>Inbox</code></strong> can be drained into
+the SP Inbox:</p>
+<pre><code class="language-sh">bash scripts/reminders-capture-drain.sh              # capture + mark completed
+bash scripts/reminders-capture-drain.sh --dry-run    # JSON preview only
+</code></pre>
+<p><code>bash scripts/morning-review-pull.sh</code> runs that drain automatically (soft-fail
+if SP is down). Details: <a href="superproductivity.html#apple-reminders-inbox--sp-inbox">superproductivity.md</a>.
+Do not confuse this with project lists or sentinel sync above.</p>
 <h2 id="further-reading">Further reading</h2>
 <ul>
 <li><a href="cli.html#forge-reminders">CLI <code>forge reminders</code></a></li>
 <li><a href="app.html#reminders-optional">Forge.app — Reminders</a></li>
+<li><a href="superproductivity.html#apple-reminders-inbox--sp-inbox">Super Productivity — Reminders Inbox drain</a></li>
 <li><a href="omnifocus.html">OmniFocus bridge</a></li>
 <li><a href="privacy.html">Privacy</a></li>
 </ul>

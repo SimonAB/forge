@@ -88,8 +88,29 @@
 <p>The format loosely follows <a href="https://keepachangelog.com/en/1.1.0/">Keep a Changelog</a>.</p>
 <h3 id="unreleased">Unreleased</h3>
 <ul>
+<li><strong>Portable kanban</strong> — schema-2 sidecars use stable IDs; preserve metadata when
+  native tags are absent, reject conflicting/invalid state, and save portable
+  changes before painting local tags.</li>
+<li><strong>Runtime and builds</strong> — use a machine-local Python environment outside sync;
+  build with an explicit local SwiftPM scratch path and support verification
+  without installation.</li>
+<li><strong>Super Productivity 20</strong> — distinguish planned work from actual deadlines in
+  briefs and dashboards; retain legacy planned-date reads. Optional creates-only
+  OmniFocus imports leave existing SP tasks unmoved.</li>
+<li>
+<p><strong>File status</strong> — filename cues preserve unrelated suffix text, refuse symlinks
+  and protected state, and do not overwrite existing files. Migration remains a
+  separate dry-run/apply operation.</p>
+</li>
+<li>
+<p><strong>Linux</strong> — Finder-compatible tag CLI (<code>scripts/linux/forge</code>) using the same
+  binary-plist xattr payload as macOS (<code>user.com.apple.metadata:_kMDItemUserTags</code>
+  plus <code>.forge/usertags.bplist</code> sidecar). See <a href="docs/linux.md"><code>docs/linux.md</code></a>.
+  <code>FinderTagStore</code> also dual-writes the sidecar and reads the Linux <code>user.</code> key
+  when Foundation tags are empty.</p>
+</li>
 <li><strong><code>forge edit</code></strong> — open files or directories in the terminal editor (vim/Neovim) using the same Herdr → tmux → GUI terminal path as board “open in Vim”. NeoVim launcher.app can call it for Finder “Open With”.</li>
-<li><strong><code>AGENTS.md</code> / morning brief</strong> — OmniFocus task dates, inbox, completion, notes, and review go through OmniFocus directly (OmniJS / JXA, or Omni Group MCP when available); <code>forge omnifocus</code> remains the Finder join (snapshot, doctor, align, Refresh, column-tag mirroring). Morning GitHub checks cover all owned (non-fork) <code>SimonAB/</code> repos, not only the five primary packages.</li>
+<li><strong><code>AGENTS.md</code> / morning brief</strong> — Super Productivity owns tasks when enabled; routine OmniFocus refresh/import is disabled while SP is primary. Optional OmniFocus commands remain available for deliberate legacy work. Morning GitHub checks cover all owned (non-fork) <code>SimonAB/</code> repos, not only the five primary packages.</li>
 </ul>
 <h3 id="093-2026-08-12"><a href="https://github.com/SimonAB/forge/releases/tag/v0.9.3">0.9.3</a> – 2026-08-12</h3>
 <p>Shipped completion tagging, stronger OmniFocus ↔ Finder Shipped sync, and the

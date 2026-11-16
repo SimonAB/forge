@@ -1,8 +1,9 @@
 # Forge.app
 
 Forge.app is a macOS **menu bar companion** for the **project** board (folders
-and Finder tags). Day-to-day tasks can live in OmniFocus, Reminders, Things, or
-another app.
+and portable sidecars, projected as Finder tags). When Super Productivity is
+enabled, it owns day-to-day tasks. The dashboard separates planned work from
+actual deadlines. See [SP setup](superproductivity.md).
 
 ## Setup
 
@@ -17,14 +18,15 @@ Each [GitHub release](https://github.com/SimonAB/forge/releases/latest) includes
 Run the setup script on each Mac:
 
 ```bash
-zsh ~/Documents/Software/Forge/build.sh
+cd ~/SynologyDrive/Software/Forge
+bash scripts/setup-python.sh
+zsh build.sh
 ```
 
 This performs the following steps:
 
-1. **Local build directory** — creates `~/.forge-build` outside iCloud Drive
-   and symlinks it as `.build` in the source tree so compiled artefacts don't
-   sync.
+1. **Local build directory** — uses `~/.forge-build` through SwiftPM’s explicit
+   scratch-path option. Existing source `.build` files are left untouched.
 2. **Swift build** — compiles the CLI (`forge`) and menu bar app
    (`forge-menubar`).
 3. **App bundle** — assembles `/Applications/Forge.app` with the compiled
@@ -244,7 +246,9 @@ The Forge source directory (`~/Documents/Software/Forge/`, or an older
 `~/Documents/Forge/` checkout) syncs via iCloud Drive. On each new Mac:
 
 1. Wait for iCloud to finish downloading.
-2. Run `zsh ~/Documents/Software/Forge/build.sh` (or `zsh ~/Documents/Forge/build.sh`).
+2. Run `cd ~/SynologyDrive/Software/Forge
+bash scripts/setup-python.sh
+zsh build.sh` (or `zsh ~/Documents/Forge/build.sh`).
 3. The build happens locally; markdown files and configuration are shared.
 
 The Launch Agent ensures Forge.app starts at every login.

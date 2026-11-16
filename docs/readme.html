@@ -106,10 +106,13 @@
 Project folders · Finder tags · optional task apps · no Forge-hosted servers.</p>
 
 <hr />
-<p>Forge is a <strong>kanban board</strong> for projects, backed by <strong>Finder tags</strong> on ordinary
-folders. Day-to-day tasks can live in <strong>OmniFocus</strong> (optional bridge),
-<strong>Reminders</strong> (optional EventKit backend), <strong>Things</strong>, or another app. Local-first:
-projects stay in your directories.</p>
+<p>Forge is a <strong>kanban board</strong> for projects in ordinary folders. Portable project
+state lives in <code>.forge/kanban.toml</code>; Finder tags on macOS and xattrs on Linux
+show that state locally. With <strong>Super Productivity</strong> enabled, SP owns tasks,
+planned work, deadlines and time tracking. Optional OmniFocus and Reminders
+bridges remain available for other configurations.</p>
+<p>See <a href="superproductivity.html">Super Productivity setup</a>,
+<a href="nexus.html">portable state</a> and <a href="build.html">build instructions</a>.</p>
 <h2 id="who-is-forge-for">Who is Forge for?</h2>
 <p>Forge is for people who think in files and folders first, and who want a
 transparent system built on ordinary directories, Finder tags, and markdown
@@ -117,8 +120,8 @@ files.</p>
 <p>Forge works well if you:</p>
 <ul>
 <li>Prefer plain-text systems you can search and version-control with git, alongside Finder tags.</li>
-<li>Want <strong>project</strong> state driven by Finder tags (including assignees as <code>#Person</code> tags).</li>
-<li>Want a kanban view for projects, with day-to-day tasks optionally in OmniFocus, Reminders, Things, or similar.</li>
+<li>Want portable <strong>project</strong> state with Finder tags, including assignees as <code>#Person</code> tags.</li>
+<li>Want a project board alongside Super Productivity for day-to-day tasks.</li>
 <li>Care about local-first privacy: Forge uses no hosted servers.</li>
 </ul>
 <p>For a longer tour of concepts and workflows, see the user manual in
@@ -147,6 +150,10 @@ files.</p>
 <tr>
 <td><a href="neovim.html">Neovim plugin</a></td>
 <td>Keymaps, commands, and dashboard integration via <code>forge-nvim.lua</code></td>
+</tr>
+<tr>
+<td><a href="docs/linux.md">Linux</a></td>
+<td>Finder-compatible xattr CLI + Hermes on Linux (Omarchy); macOS app remains Darwin-only</td>
 </tr>
 </tbody>
 </table>
@@ -252,13 +259,16 @@ application folders; it never sends any data off your Mac. See
 <li>Python 3 with Pillow (<code>pip3 install Pillow</code>) if you want the generated app icon
   (Forge will still work without this; a default icon is used).</li>
 </ul>
-<p>Run <code>build.sh</code> once per Mac after your Forge directory has synchronised (for
-example via iCloud Drive or git). Your tasks and configuration remain plain-text
-files in the Forge directory, shared across machines however you choose to sync.</p>
+<p>Run <code>bash scripts/setup-python.sh</code> and <code>zsh build.sh</code> once per Mac after the
+source has synchronised. Python and Swift build environments stay machine-local.
+Project sidecars travel with their folders; keep <code>config.yaml</code>, credentials and
+caches private. SP task data uses SP’s own storage and synchronisation.</p>
+<p>SP planned work and actual deadlines are displayed separately in the brief and
+dashboard. A scheduled date alone does not establish urgency.</p>
 <h2 id="privacy-and-data-model">Privacy and data model</h2>
 <ul>
 <li>All projects are ordinary directories under your configured workspace roots.
-  Kanban state is stored as <strong>Finder tags</strong> on those directories.</li>
+  Portable kanban state is stored in <code>.forge/kanban.toml</code>; native tags are local projections.</li>
 <li>Forge keeps small local caches for performance. It does not require any Forge-hosted
   backend.</li>
 <li>You are free to keep the Forge directory under git, on an encrypted volume,

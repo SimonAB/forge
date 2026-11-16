@@ -9,6 +9,8 @@ Destination titles follow ``forge_tasks_world.of_sp_destinations``:
 
 Identity marker in SP notes: ``[forge:of-id:<omnifocus-id>]``.
 Already-imported tasks in the wrong SP project are planned as ``rehome``.
+``--creates-only`` with ``--apply`` creates tasks that are not yet in
+Super Productivity and leaves rehome rows unmoved.
 """
 
 from __future__ import annotations
@@ -510,6 +512,11 @@ def main() -> int:
         help="Allow --apply even when superproductivity.primary is true",
     )
     parser.add_argument(
+        "--creates-only",
+        action="store_true",
+        help="With --apply, create tasks not yet in SP and do not rehome already-imported tasks",
+    )
+    parser.add_argument(
         "--skip-scan",
         action="store_true",
         help="Do not scan SP for existing [forge:of-id:…] markers (faster, risk of duplicates)",
@@ -567,9 +574,20 @@ def main() -> int:
     failed: list[dict[str, Any]] = []
     if args.apply:
         creatable = [row for row in rows if row.action == "create" and row.project_id]
-        rehome_rows = [row for row in rows if row.action == "rehome" and row.project_id]
+        rehome_candidates = [row for row in rows if row.action == "rehome" and row.project_id]
+        rehome_rows = [] if args.creates_only else rehome_candidates
+        if args.creates_only and rehome_candidates:
+            print(
+                f"creates-only: leaving {len(rehome_candidates)} already-imported task(s) unmoved",
+                file=sys.stderr,
+            )
         blocked = [row for row in rows if row.action in ("blocked", "rehome_blocked")]
-        if blocked:
+        if blocked and args.creates_only:
+            print(
+                f"creates-only: leaving {len(blocked)} task(s) unimported (SP project missing)",
+                file=sys.stderr,
+            )
+        elif blocked:
             print(
                 f"warning: {len(blocked)} task(s) blocked until SP projects exist; "
                 f"upload {PLUGIN_ZIP.name} then re-run --apply",
