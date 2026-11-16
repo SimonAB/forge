@@ -4,7 +4,7 @@
 SP stores hierarchy in ``menuTree.projectTree`` (folders ``k:"f"``, projects
 ``k:"p"``). Local REST and Plugin ``dispatchAction`` cannot update it. This
 script builds the tree from ``forge board --json`` paths under ``--docs-root``
-(default ``~/Documents``), writes ``SUP_OPS`` ``state_cache`` via Chrome
+(default: configured portfolio root), writes ``SUP_OPS`` ``state_cache`` via Chrome
 DevTools Protocol, and reloads the app.
 
 Usage::
@@ -271,8 +271,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--docs-root",
         type=Path,
-        default=Path.home() / "Documents",
-        help="Path root used to derive folder nesting (default: ~/Documents)",
+        default=None,
+        help="Path root used to derive folder nesting (default: project_colour_families.docs_root)",
     )
     parser.add_argument(
         "--sp-bin",
@@ -288,7 +288,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     forge_home = Path(args.forge_home).expanduser().resolve()
-    docs_root = args.docs_root.expanduser().resolve()
+    if args.docs_root is not None:
+        docs_root = args.docs_root.expanduser().resolve()
+    else:
+        from forge_tasks_world.superproductivity import _yaml_mapping
+        from forge_tasks_world.sp_project_colours import project_colour_config_from_mapping
+        raw = _yaml_mapping((forge_home / "config.yaml").read_text(encoding="utf-8"))
+        families = (raw.get("superproductivity") or {}).get("project_colour_families")
+        docs_root = project_colour_config_from_mapping(families).docs_root.expanduser().resolve()
     tree, meta = build_project_tree(forge_home, docs_root)
 
     if args.dry_run:

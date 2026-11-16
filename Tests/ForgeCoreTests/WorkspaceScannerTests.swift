@@ -5,6 +5,23 @@ import Testing
 @Suite("WorkspaceScanner")
 struct WorkspaceScannerTests {
 
+    @Test func sidecarOnlyProjectIsDiscoveredWhenProjectTagIsMissing() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("forge-sidecar-scan-\(UUID().uuidString)", isDirectory: true)
+        let project = root.appendingPathComponent("Transferred", isDirectory: true)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let board = ForgeConfig.defaultConfig(projectRoots: [root.path]).board
+        let config = ForgeConfig(projectRoots: [root.path], board: board,
+            nexus: NexusConfig(sidecarEnabled: true), projectTag: "🔥 Forge")
+        try KanbanSidecarStore.save(KanbanSidecar(column: "coding", meta: ["urgent"]), projectPath: project.path)
+
+        let projects = try WorkspaceScanner(config: config, tagStore: InMemoryTagStore()).scanProjects()
+        #expect(projects.map(\.name) == ["Transferred"])
+        #expect(projects.first?.column == "Coding")
+    }
+
     @Test func depthOneSkipsNestedTaggedProjects() throws {
         let root = try makeTempWorkspace()
         defer { try? FileManager.default.removeItem(atPath: root) }

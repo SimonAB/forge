@@ -3,21 +3,59 @@ import Yams
 
 /// Column definition mapping a kanban column name to its Finder tag and colour.
 public struct ColumnConfig: Codable, Sendable {
+    /// Stable portable identity.  Finder tags remain presentation only.
+    public let id: String
     public let name: String
     public let tag: String
     public let colour: Int
 
-    public init(name: String, tag: String, colour: Int) {
+    public init(id: String? = nil, name: String, tag: String, colour: Int) {
+        // The fallback is intentionally only for programmatic legacy callers.  YAML
+        // configuration is validated by BoardConfig after decoding.
+        self.id = id ?? ColumnConfig.legacyID(for: name)
         self.name = name
         self.tag = tag
         self.colour = colour
     }
+
+    static func legacyID(for name: String) -> String {
+        switch name.lowercased() {
+        case "plan", "watch", "coding", "write", "review", "shipped", "paused": return name.lowercased()
+        default: return "legacy-column"
+        }
+    }
+
+    enum CodingKeys: String, CodingKey { case id, name, tag, colour }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        tag = try c.decode(String.self, forKey: .tag)
+        colour = try c.decode(Int.self, forKey: .colour)
+        if let decoded = try c.decodeIfPresent(String.self, forKey: .id), !decoded.isEmpty {
+            id = decoded
+        } else {
+            let fallback = Self.legacyID(for: name)
+            guard fallback != "legacy-column" else {
+                throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "board.columns[].id is required for non-legacy columns")
+            }
+            id = fallback
+        }
+    }
+}
+
+/// A stable portable meta identity and its local Finder/xattr paint tag.
+public struct MetaTagConfig: Codable, Sendable, Equatable {
+    public let id: String
+    public let tag: String
+    public init(id: String, tag: String) { self.id = id; self.tag = tag }
 }
 
 /// Board configuration: columns, meta tags, and tag aliases for cleanup.
 public struct BoardConfig: Codable, Sendable {
     public let columns: [ColumnConfig]
-    public let metaTags: [String]
+    public let metaTagDefinitions: [MetaTagConfig]
+    /// Compatibility boundary for UI and native tag consumers.
+    public var metaTags: [String] { metaTagDefinitions.map(\.tag) }
     public let tagAliases: [String: String]
     /// Whole days in Shipped before adding the `Completed…` meta tag. `nil` → 7.
     public let archiveAfterShippedDays: Int?
@@ -36,9 +74,91 @@ public struct BoardConfig: Codable, Sendable {
         archiveAfterShippedDays: Int? = 7
     ) {
         self.columns = columns
-        self.metaTags = metaTags
+        self.metaTagDefinitions = metaTags.map { tag in
+            guard let id = BoardConfig.legacyMetaID(for: tag) else {
+                // Existing programmatic clients may use a private display tag. Keep
+                // it display-only until configuration is serialised/validated.
+                return MetaTagConfig(id: "legacy-meta", tag: tag)
+            }
+            return MetaTagConfig(id: id, tag: tag)
+        }
         self.tagAliases = tagAliases
         self.archiveAfterShippedDays = archiveAfterShippedDays
+    }
+
+    public init(columns: [ColumnConfig], metaTagDefinitions: [MetaTagConfig], tagAliases: [String: String], archiveAfterShippedDays: Int? = 7) throws {
+        self.columns = columns
+        self.metaTagDefinitions = metaTagDefinitions
+        self.tagAliases = tagAliases
+        self.archiveAfterShippedDays = archiveAfterShippedDays
+        try validateIDs()
+    }
+
+    public func column(forID id: String) -> ColumnConfig? { columns.first { $0.id == id } }
+    public func columnID(forTag tag: String) -> String? {
+        let resolved = tagAliases[tag] ?? tag
+        return columns.first(where: { $0.tag == resolved })?.id
+    }
+    public func column(forTag tag: String) -> ColumnConfig? {
+        columnID(forTag: tag).flatMap(column(forID:))
+    }
+    public func meta(forID id: String) -> MetaTagConfig? { metaTagDefinitions.first { $0.id == id } }
+    public func metaID(forTag tag: String) -> String? {
+        let resolved = tagAliases[tag] ?? tag
+        return metaTagDefinitions.first(where: { $0.tag == resolved })?.id
+    }
+
+    private static let idPattern = try! NSRegularExpression(pattern: "^[a-z][a-z0-9-]*$")
+    public func validateIDs() throws {
+        func valid(_ value: String) -> Bool {
+            let range = NSRange(value.startIndex..., in: value)
+            return Self.idPattern.firstMatch(in: value, range: range) != nil
+        }
+        let ids = columns.map(\.id) + metaTagDefinitions.map(\.id)
+        guard ids.allSatisfy(valid), Set(ids).count == ids.count else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "board column/meta ids must be unique lowercase ASCII slugs ([a-z][a-z0-9-]*)"))
+        }
+    }
+
+    static func legacyMetaID(for tag: String) -> String? {
+        switch tag {
+        case "URGENT ⚠️": return "urgent"
+        case "Collab 🤝": return "collab"
+        case "Student 🎓": return "student"
+        case "Completed ✔️", "Archived 🗄️": return "completed"
+        case "sent ↗": return "sent"
+        case "merged ☍": return "merged"
+        case "downloaded ⤓": return "downloaded"
+        case "obsolete ✕": return "obsolete"
+        default: return nil
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        columns = try container.decode([ColumnConfig].self, forKey: .columns)
+        if let definitions = try? container.decode([MetaTagConfig].self, forKey: .metaTags) {
+            metaTagDefinitions = definitions
+        } else {
+            let legacy = try container.decodeIfPresent([String].self, forKey: .metaTags) ?? []
+            metaTagDefinitions = try legacy.map { tag in
+                guard let id = Self.legacyMetaID(for: tag) else {
+                    throw DecodingError.dataCorruptedError(forKey: .metaTags, in: container, debugDescription: "Legacy meta tag '\(tag)' has no fixed portable id; configure it as { id, tag }.")
+                }
+                return MetaTagConfig(id: id, tag: tag)
+            }
+        }
+        tagAliases = try container.decodeIfPresent([String: String].self, forKey: .tagAliases) ?? [:]
+        archiveAfterShippedDays = try container.decodeIfPresent(Int.self, forKey: .archiveAfterShippedDays)
+        try validateIDs()
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(columns, forKey: .columns)
+        try container.encode(metaTagDefinitions, forKey: .metaTags)
+        try container.encode(tagAliases, forKey: .tagAliases)
+        try container.encodeIfPresent(archiveAfterShippedDays, forKey: .archiveAfterShippedDays)
     }
 
     /// Effective delay before Completed (at least 0). Default 7 when unset.

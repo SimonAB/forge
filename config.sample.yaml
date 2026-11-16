@@ -1,6 +1,6 @@
 project_roots:
-  - ~/Documents/Work/Projects
-  - ~/Documents/Home
+  - ~/SynologyDrive/Work/Projects
+  - ~/SynologyDrive/Sanctum
 
 # How many folder levels under each project_root to scan (default: 1 = direct children only).
 # Use 2 when projects live inside grouping folders (e.g. Projects/MyGroup/VHP2_manuscript).
@@ -8,38 +8,58 @@ project_scan_depth: 1
 
 board:
   columns:
-    - name: Plan
+    - id: plan
+      name: Plan
       tag: "Plan 📐"
       colour: 4
-    - name: Watch
+    - id: watch
+      name: Watch
       tag: "Watch 👁️"
       colour: 2
-    - name: Coding
+    - id: coding
+      name: Coding
       tag: "Coding 🤖"
       colour: 5
-    - name: Write
+    - id: write
+      name: Write
       tag: "Write ✒️"
       colour: 6
-    - name: Review
+    - id: review
+      name: Review
       tag: "Review 🖍️"
       colour: 7
-    - name: Shipped
+    - id: shipped
+      name: Shipped
       tag: "Shipped 🚀"
       colour: 3
-    - name: Paused
+    - id: paused
+      name: Paused
       tag: "Paused ⏸️"
       colour: 1
 
   meta_tags:
-    - "URGENT ⚠️"
-    - "Collab 🤝"
-    - "Student 🎓"
-    - "Completed ✔️"
+    - { id: urgent, tag: "URGENT ⚠️" }
+    - { id: collab, tag: "Collab 🤝" }
+    - { id: student, tag: "Student 🎓" }
+    - { id: completed, tag: "Completed ✔️" }
+    - { id: sent, tag: "sent ↗" }
+    - { id: merged, tag: "merged ☍" }
+    - { id: downloaded, tag: "downloaded ⤓" }
+    - { id: obsolete, tag: "obsolete ✕" }
 
   # Whole days in Shipped before adding the Completed meta tag (board Refresh and `forge archive`).
   archive_after_shipped_days: 7
 
   tag_aliases: {}
+
+file_status:
+  # Legacy local tags accepted by the one-off file-status migration.
+  urgent: ["URGENT ⚠️", "Urgent"]
+  sent: ["sent ↗", "Sent"]
+  merged: ["merged ☍", "Merged"]
+  downloaded: ["downloaded ⤓", "Downloaded"]
+  obsolete: ["obsolete ✕", "Obsolete"]
+  completed: ["Completed ✔️"]
 
 calendar:
   # Optional: limit `forge calendar` to these Calendar titles (exact match).
@@ -94,6 +114,31 @@ superproductivity:
   # project_ids:
   #   Forge: "project-id-from-super-productivity"
   #   CausalDynamics.jl: "project-id-from-super-productivity"
+  # Semantic SP theme.primary: flat Work / Teaching / Sanctum / Software.
+  # Not kanban column colour. Dry-run/apply:
+  #   python3 scripts/forge-sp-project-colours.py --forge-home . --dry-run
+  #   python3 scripts/forge-sp-project-colours.py --forge-home . --apply
+  # project_colour_families:
+  #   docs_root: ~/Documents
+  #   skip_titles: [Inbox]
+  #   overrides: {}
+  #   families:
+  #     - id: teaching
+  #       label: Teaching
+  #       primary: "#f9e2af"
+  #       path_prefixes: [Work/Teaching/]
+  #     - id: software
+  #       label: Software
+  #       primary: "#89b4fa"
+  #       path_prefixes: [Software/, Work/Packages/]
+  #     - id: sanctum
+  #       label: Sanctum
+  #       primary: "#b4befe"
+  #       path_prefixes: [Sanctum/]
+  #     - id: work
+  #       label: Work
+  #       primary: "#a6e3a1"
+  #       path_prefixes: [Work/, Home/]
 
 # Legacy keys (kept for backwards compatibility).
 # Prefer `calendar.include` and `reminders.list` above.

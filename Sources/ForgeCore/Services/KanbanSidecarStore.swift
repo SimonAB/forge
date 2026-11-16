@@ -11,7 +11,7 @@ public struct KanbanSidecar: Sendable, Equatable {
     public var source: String
 
     public init(
-        schema: Int = 1,
+        schema: Int = 2,
         column: String? = nil,
         workflowTag: String? = nil,
         meta: [String] = [],
@@ -48,6 +48,8 @@ public enum KanbanSidecarStore {
 
     /// Write sidecar (creates `.forge/` as needed).
     public static func save(_ sidecar: KanbanSidecar, projectPath: String) throws {
+        try requireNoConflict(projectPath: projectPath)
+        guard (1...2).contains(sidecar.schema) else { throw StateError.invalid("unsupported schema") }
         let filePath = path(forProjectDirectory: projectPath)
         let dir = (filePath as NSString).deletingLastPathComponent
         try FileManager.default.createDirectory(
@@ -68,13 +70,53 @@ public enum KanbanSidecarStore {
         updatedAt: Date = Date()
     ) -> KanbanSidecar {
         KanbanSidecar(
+            schema: 2,
             column: column,
-            workflowTag: workflowTag,
+            // schema 2 derives local paint from stable column id.  Keep this
+            // parameter for source compatibility with legacy callers only.
+            workflowTag: nil,
             meta: meta,
-            assignees: assignees.map { $0.hasPrefix("#") ? $0 : "#\($0)" },
+            assignees: assignees.map { $0.hasPrefix("#") ? String($0.dropFirst()) : $0 },
             updatedAt: updatedAt,
             source: source
         )
+    }
+
+    public enum StateError: Error, CustomStringConvertible {
+        case conflict(String)
+        case invalid(String)
+        public var description: String {
+            switch self {
+            case .conflict(let path): return "portable-conflict: resolve competing sidecars at \(path) before writing"
+            case .invalid(let detail): return "invalid portable state: \(detail)"
+            }
+        }
+    }
+
+    /// Competing ordinary files require an explicit choice; timestamps cannot decide.
+    public static func hasConflict(projectPath: String) -> Bool {
+        let directory = (projectPath as NSString).appendingPathComponent(".forge")
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory) else { return false }
+        return names.contains { $0 != "kanban.toml" && $0.hasPrefix("kanban") && $0.hasSuffix(".toml") }
+    }
+
+    public static func requireNoConflict(projectPath: String) throws {
+        if hasConflict(projectPath: projectPath) { throw StateError.conflict(projectPath) }
+    }
+
+    /// Refuse state that cannot be represented without dropping information.
+    public static func validate(_ sidecar: KanbanSidecar, config: ForgeConfig) throws {
+        guard (1...2).contains(sidecar.schema) else { throw StateError.invalid("unsupported schema \(sidecar.schema)") }
+        if let column = sidecar.column {
+            let resolved = sidecar.schema == 2 ? config.board.column(forID: column)
+                : config.board.columns.first { $0.name == column }
+            guard resolved != nil else { throw StateError.invalid("unknown column \(column)") }
+        }
+        for meta in sidecar.meta {
+            let known = sidecar.schema == 2 ? config.board.meta(forID: meta) != nil
+                : config.board.metaID(forTag: meta) != nil
+            guard known else { throw StateError.invalid("unknown meta \(meta)") }
+        }
     }
 
     // MARK: - TOML
@@ -86,7 +128,7 @@ public enum KanbanSidecarStore {
         if let column = sidecar.column {
             lines.append("column = \(tomlString(column))")
         }
-        if let workflowTag = sidecar.workflowTag {
+        if sidecar.schema < 2, let workflowTag = sidecar.workflowTag {
             lines.append("workflow_tag = \(tomlString(workflowTag))")
         }
         lines.append("meta = \(tomlArray(sidecar.meta))")
@@ -106,33 +148,40 @@ public enum KanbanSidecarStore {
         var updatedAt = Date()
         var source = "migrate"
 
+        var seen: Set<String> = []
         for rawLine in text.split(whereSeparator: \.isNewline) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.isEmpty || line.hasPrefix("#") { continue }
-            guard let eq = line.firstIndex(of: "=") else { continue }
+            guard let eq = line.firstIndex(of: "=") else { throw StateError.invalid("malformed TOML assignment") }
             let key = line[..<eq].trimmingCharacters(in: .whitespaces)
             let value = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+            guard seen.insert(key).inserted else { throw StateError.invalid("duplicate key \(key)") }
             switch key {
             case "schema":
-                schema = Int(value) ?? 1
-            case "column":
-                column = unquote(value)
-            case "workflow_tag":
-                workflowTag = unquote(value)
-            case "meta":
-                meta = parseArray(value)
-            case "assignees":
-                assignees = parseArray(value)
-            case "updated_at":
-                if let date = parseISO8601(unquote(value) ?? value) {
-                    updatedAt = date
+                guard let parsed = Int(value), (1...2).contains(parsed) else {
+                    throw StateError.invalid("unsupported or malformed schema")
                 }
+                schema = parsed
+            case "column":
+                column = try quotedString(value)
+            case "workflow_tag":
+                workflowTag = try quotedString(value)
+            case "meta":
+                meta = try parseArray(value)
+            case "assignees":
+                assignees = try parseArray(value)
+            case "updated_at":
+                guard let date = parseISO8601(try quotedString(value)) else {
+                    throw StateError.invalid("invalid updated_at")
+                }
+                updatedAt = date
             case "source":
-                source = unquote(value) ?? value
+                source = try quotedString(value)
             default:
-                break
+                throw StateError.invalid("unknown key \(key)")
             }
         }
+        guard !seen.isEmpty else { throw StateError.invalid("empty sidecar") }
         return KanbanSidecar(
             schema: schema,
             column: column,
@@ -164,12 +213,25 @@ public enum KanbanSidecarStore {
             .replacingOccurrences(of: "\\\\", with: "\\")
     }
 
-    private static func parseArray(_ value: String) -> [String] {
+    private static func quotedString(_ value: String) throws -> String {
+        guard value.count >= 2, value.first == "\"", value.last == "\"" else {
+            throw StateError.invalid("expected quoted string")
+        }
+        return unquote(value) ?? ""
+    }
+
+    private static func parseArray(_ value: String) throws -> [String] {
         var v = value.trimmingCharacters(in: .whitespaces)
-        guard v.hasPrefix("["), v.hasSuffix("]") else { return [] }
+        guard v.hasPrefix("["), v.hasSuffix("]") else { throw StateError.invalid("expected string array") }
         v.removeFirst()
         v.removeLast()
         if v.trimmingCharacters(in: .whitespaces).isEmpty { return [] }
+        // Each entry must be quoted; reject bare numbers/booleans rather than
+        // silently reinterpreting them as portable IDs.
+        let pattern = #"^\s*"(?:[^"\\]|\\["\\])*"\s*(?:,\s*"(?:[^"\\]|\\["\\])*"\s*)*,?\s*$"#
+        guard v.range(of: pattern, options: .regularExpression) != nil else {
+            throw StateError.invalid("malformed string array")
+        }
         var items: [String] = []
         var current = ""
         var inQuote = false

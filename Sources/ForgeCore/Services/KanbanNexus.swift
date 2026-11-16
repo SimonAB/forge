@@ -30,7 +30,7 @@ public enum KanbanNexus {
 
         let shouldSidecar = writeSidecar ?? config.nexus.sidecarEnabled
         var inferredPrevious = previousColumn
-        var existingTags = (try? readAllTags(tagStore, at: path)) ?? []
+        var existingTags = try canonicalTags(path: path, config: config, tagStore: tagStore)
 
         if inferredPrevious == nil {
             for tag in existingTags {
@@ -41,12 +41,30 @@ public enum KanbanNexus {
             }
         }
 
-        // Strip other workflow tags; keep meta / assignees / project_tag / unknowns.
-        existingTags.removeAll { config.column(forTag: $0) != nil }
-        if !existingTags.contains(colConfig.tag) {
-            existingTags.append(colConfig.tag)
+        // Canonical portable state is committed before replaceable local paint.
+        // Build the future local state without mutating it so a paint failure can
+        // always be repaired by `forge fs sync --prefer sidecar --apply`.
+        var futureTags = existingTags
+        futureTags.removeAll { config.column(forTag: $0) != nil }
+        if !futureTags.contains(colConfig.tag) { futureTags.append(colConfig.tag) }
+        if shouldSidecar {
+            let classified = classifyTags(futureTags, config: config)
+            let sidecar = KanbanSidecarStore.make(
+                column: colConfig.id,
+                workflowTag: nil,
+                meta: classified.meta.compactMap(config.board.metaID(forTag:)),
+                assignees: classified.assignees,
+                source: source
+            )
+            try KanbanSidecarStore.save(sidecar, projectPath: path)
         }
-        try tagStore.writeTags(existingTags, at: path)
+        do {
+            try tagStore.writeTags(futureTags, at: path)
+        } catch {
+            if shouldSidecar { throw ProjectionError.savedButNotPainted(path) }
+            throw error
+        }
+        existingTags = futureTags
 
         if let forgeDir, let folderName {
             try KanbanArchivePolicy.noteColumnTransition(
@@ -62,16 +80,15 @@ public enum KanbanNexus {
             existingTags = (try? readAllTags(tagStore, at: path)) ?? existingTags
         }
 
-        if shouldSidecar {
+        // Archive policy may have adjusted local metadata; persist that final
+        // portable snapshot after its explicit local transition.
+        if shouldSidecar, existingTags != futureTags {
             let classified = classifyTags(existingTags, config: config)
-            let sidecar = KanbanSidecarStore.make(
-                column: column,
-                workflowTag: colConfig.tag,
-                meta: classified.meta,
-                assignees: classified.assignees,
-                source: source
-            )
-            try KanbanSidecarStore.save(sidecar, projectPath: path)
+            try KanbanSidecarStore.save(KanbanSidecarStore.make(
+                column: colConfig.id, workflowTag: nil,
+                meta: classified.meta.compactMap(config.board.metaID(forTag:)),
+                assignees: classified.assignees, source: source
+            ), projectPath: path)
         }
     }
 
@@ -83,12 +100,16 @@ public enum KanbanNexus {
         source: String = Source.projectTag
     ) throws {
         guard config.nexus.sidecarEnabled else { return }
+        try KanbanSidecarStore.requireNoConflict(projectPath: path)
+        if let existing = try KanbanSidecarStore.load(projectPath: path) {
+            try KanbanSidecarStore.validate(existing, config: config)
+        }
         let tags = try readAllTags(tagStore, at: path)
         let classified = classifyTags(tags, config: config)
         let sidecar = KanbanSidecarStore.make(
-            column: classified.column,
-            workflowTag: classified.workflowTag,
-            meta: classified.meta,
+            column: classified.workflowTag.flatMap(config.board.columnID(forTag:)),
+            workflowTag: nil,
+            meta: classified.meta.compactMap(config.board.metaID(forTag:)),
             assignees: classified.assignees,
             source: source
         )
@@ -102,21 +123,79 @@ public enum KanbanNexus {
         config: ForgeConfig,
         tagStore: any TagWriting = PlatformTagStore.makeDefault()
     ) throws {
-        var tags = (try? readAllTags(tagStore, at: path)) ?? []
+        try KanbanSidecarStore.requireNoConflict(projectPath: path)
+        try KanbanSidecarStore.validate(sidecar, config: config)
+        let tags = try projectedTags(existing: readAllTags(tagStore, at: path), sidecar: sidecar, config: config)
+        try tagStore.writeTags(tags, at: path)
+    }
+
+    /// Replace only Forge-managed native fields, preserving unrelated labels.
+    private static func projectedTags(existing: [String], sidecar: KanbanSidecar, config: ForgeConfig) throws -> [String] {
+        try KanbanSidecarStore.validate(sidecar, config: config)
+        var tags = existing
         tags.removeAll { config.column(forTag: $0) != nil }
         let metaSet = Set(config.board.metaTags)
         tags.removeAll { metaSet.contains($0) }
         tags.removeAll { AssigneeTag.normalisedIdentifier(fromRawTag: $0) != nil }
 
-        if let workflow = sidecar.workflowTag ?? config.board.columns.first(where: { $0.name == sidecar.column })?.tag {
+        if let workflow = sidecar.schema >= 2
+            ? config.board.column(forID: sidecar.column ?? "")?.tag
+            : sidecar.workflowTag ?? config.board.columns.first(where: { $0.name == sidecar.column })?.tag {
             tags.append(workflow)
         }
-        tags.append(contentsOf: sidecar.meta)
+        let portableMeta = sidecar.schema >= 2
+            ? sidecar.meta.compactMap(config.board.meta(forID:)).map(\.tag)
+            : sidecar.meta
+        tags.append(contentsOf: portableMeta)
         for person in sidecar.assignees {
             let tag = person.hasPrefix("#") ? person : "#\(person)"
             if !tags.contains(tag) { tags.append(tag) }
         }
-        try tagStore.writeTags(tags, at: path)
+        return tags
+    }
+
+    /// Canonical portable fields win even when native metadata is absent or stale.
+    public static func canonicalTags(path: String, config: ForgeConfig, tagStore: any TagWriting) throws -> [String] {
+        guard config.nexus.sidecarEnabled else { return try readAllTags(tagStore, at: path) }
+        try KanbanSidecarStore.requireNoConflict(projectPath: path)
+        guard let sidecar = try KanbanSidecarStore.load(projectPath: path) else { return try readAllTags(tagStore, at: path) }
+        // Canonical state remains writable when native attributes cannot be read.
+        let tags = (try? readAllTags(tagStore, at: path)) ?? []
+        return try projectedTags(existing: tags, sidecar: sidecar, config: config)
+    }
+
+    /// Persist a single explicit metadata edit without importing stale native state.
+    public static func changeProjectTag(path: String, tag: String, adding: Bool, config: ForgeConfig,
+        tagStore: any TagWriting = PlatformTagStore.makeDefault()) throws {
+        var tags = try canonicalTags(path: path, config: config, tagStore: tagStore)
+        if adding {
+            if !tags.contains(tag) { tags.append(tag) }
+        } else {
+            tags.removeAll { $0 == tag }
+        }
+        if config.nexus.sidecarEnabled {
+            let fields = classifyTags(tags, config: config)
+            try KanbanSidecarStore.save(KanbanSidecarStore.make(
+                column: fields.workflowTag.flatMap(config.board.columnID(forTag:)), workflowTag: nil,
+                meta: fields.meta.compactMap(config.board.metaID(forTag:)), assignees: fields.assignees,
+                source: Source.projectTag), projectPath: path)
+        }
+        do {
+            try tagStore.writeTags(tags, at: path)
+        } catch {
+            if config.nexus.sidecarEnabled { throw ProjectionError.savedButNotPainted(path) }
+            throw error
+        }
+    }
+
+    public enum ProjectionError: Error, CustomStringConvertible {
+        case savedButNotPainted(String)
+        public var description: String {
+            switch self {
+            case .savedButNotPainted(let path):
+                return "Portable state saved at \(path); local tag paint failed. Retry forge fs sync --apply."
+            }
+        }
     }
 
     public struct ClassifiedTags: Sendable {

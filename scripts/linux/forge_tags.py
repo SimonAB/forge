@@ -149,7 +149,8 @@ def write_tags(path: str | Path, tags: Sequence[str], *, sidecar: bool = True) -
     folder = Path(path)
     data = encode_tags(tags)
     _write_xattr(folder, write_xattr_name(), data)
-    _write_xattr(folder, XDG_TAG_XATTR, ",".join(tags).encode("utf-8"))
+    if is_linux():
+        _write_xattr(folder, XDG_TAG_XATTR, ",".join(tags).encode("utf-8"))
     if sidecar:
         write_sidecar(folder, tags)
 

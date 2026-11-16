@@ -320,6 +320,7 @@ private struct NoConfigView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 4) {
+                Text("• ~/SynologyDrive/Software/Forge/config.yaml")
                 Text("• ~/Documents/Software/Forge/config.yaml")
                 Text("• ~/Documents/Forge/config.yaml")
                 Text("• ~/Documents/Work/Projects/Forge/config.yaml")

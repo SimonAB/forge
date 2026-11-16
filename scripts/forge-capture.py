@@ -33,6 +33,7 @@ def resolve_forge_home() -> Path:
         return Path(env).expanduser()
     home = Path.home()
     candidates = [
+        home / "SynologyDrive/Software/Forge",
         home / "Documents/Software/Forge",
         home / "Documents/Forge",
         home / "Documents/Work/Projects/Forge",

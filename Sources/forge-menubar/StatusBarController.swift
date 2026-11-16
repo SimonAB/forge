@@ -197,7 +197,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.removeAllItems()
 
         if config == nil {
-            let item = NSMenuItem(title: "No config loaded — create config.yaml in ~/Documents/Software/Forge", action: nil, keyEquivalent: "")
+            let item = NSMenuItem(title: "No config loaded — create config.yaml in ~/SynologyDrive/Software/Forge", action: nil, keyEquivalent: "")
             item.isEnabled = false
             menu.addItem(item)
             menu.addItem(NSMenuItem.separator())

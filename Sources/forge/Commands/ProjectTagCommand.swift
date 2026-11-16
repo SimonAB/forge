@@ -73,13 +73,8 @@ struct ProjectTagAddCommand: AsyncParsableCommand {
         )
 
         let tagStore = PlatformTagStore.makeDefault()
-        try tagStore.addTag(trimmed, at: matched.path)
-        try? KanbanNexus.syncSidecarFromTags(
-            path: matched.path,
-            config: config,
-            tagStore: tagStore,
-            source: KanbanNexus.Source.projectTag
-        )
+        try KanbanNexus.changeProjectTag(path: matched.path, tag: trimmed, adding: true,
+            config: config, tagStore: tagStore)
 
         var meta = matched.metaTags
         if !meta.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) {
@@ -168,13 +163,8 @@ struct ProjectTagRemoveCommand: AsyncParsableCommand {
         )
 
         let tagStore = PlatformTagStore.makeDefault()
-        try tagStore.removeTag(trimmed, at: matched.path)
-        try? KanbanNexus.syncSidecarFromTags(
-            path: matched.path,
-            config: config,
-            tagStore: tagStore,
-            source: KanbanNexus.Source.projectTag
-        )
+        try KanbanNexus.changeProjectTag(path: matched.path, tag: trimmed, adding: false,
+            config: config, tagStore: tagStore)
 
         let meta = matched.metaTags.filter {
             $0.caseInsensitiveCompare(trimmed) != .orderedSame

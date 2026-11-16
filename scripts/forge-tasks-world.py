@@ -31,6 +31,7 @@ def resolve_forge_home() -> Path:
     """Locate Forge home from config search paths."""
     home = Path.home()
     candidates = [
+        home / "SynologyDrive/Software/Forge",
         home / "Documents/Software/Forge",
         home / "Documents/Forge",
         home / "Documents/Work/Projects/Forge",

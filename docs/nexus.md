@@ -15,24 +15,30 @@ not competing boards of record.
 | OmniFocus | macOS column mirror on linked tasks (`sync_on_move` / Refresh pull) |
 | Super Productivity | Sole task store when enabled; optional Finder-style column tag mirror |
 
-## Sidecar schema (v1)
+## Sidecar schema (v2)
 
 ```toml
-schema = 1
-column = "Coding"
-workflow_tag = "Coding 🤖"
-meta = ["URGENT ⚠️"]
-assignees = ["#Alice"]
+schema = 2
+column = "coding"
+meta = ["urgent"]
+assignees = ["alice"]
 updated_at = "2026-09-06T10:00:00Z"
 source = "forge-move"
 ```
 
 `source` is one of: `forge-move`, `project-tag`, `fs-import`, `of-refresh`, `migrate`, `fs-sync`.
 
+Schema 2 is the sole portable authority. Its ASCII IDs are resolved through
+`board.columns[].id` and `board.meta_tags[].id` in `config.yaml`; Finder and
+`user.xdg.tags` retain the configured emoji display tags as replaceable local
+paint. Schema-1 sidecars remain readable for compatibility, but must be fully
+resolvable before they are upgraded: unknown display values are reported rather
+than discarded. `workflow_tag` is schema-1-only and is never written in schema 2.
+
 ## Write path
 
 `forge move` and board drag go through **KanbanNexus**: when `nexus.sidecar_enabled`
-is true, Forge writes the sidecar and local tags together, then runs OF / Reminders /
+is true, Forge writes the sidecar before local tag paint, then runs OF / Reminders /
 optional SP column mirror hooks.
 
 ## After sharing folders
@@ -46,6 +52,21 @@ forge fs sync --apply    # paint local tags from sidecar (default)
 forge fs sync --prefer finder --apply   # promote local tags into sidecar
 forge fs migrate         # bootstrap sidecars from current tags (dry-run default)
 ```
+
+Do not use timestamps as a conflict resolver. If Drive/Dropbox produces a
+conflicted sidecar copy or portable values disagree, retain both files and make
+an explicit state decision before applying a repair.
+
+`forge tags scrub` is a dry-run allowlist audit. It reports the path, tag, and
+reason for each removable local tag; `--apply` is an explicit destructive
+follow-up and never rewrites the portable TOML.
+
+## File-level pipeline cues
+
+For ordinary files (never project directories or `.forge` state), use filename
+tokens immediately before the extension: `--sent`, `--merged`, `--downloaded`,
+and `--obsolete`. These cues are independent of the project kanban and do not
+enter `kanban.toml`.
 
 ## Refresh order (when sidecar sync on refresh is on)
 

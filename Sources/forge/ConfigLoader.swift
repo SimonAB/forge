@@ -9,8 +9,14 @@ enum ConfigLoader {
 
 
     /// Search upward from the current directory for a Forge/config.yaml file.
-    /// Falls back to ~/Documents/Software/Forge/ if not found.
+    /// Falls back to the configured home, Synology Drive, or legacy locations if not found.
     static func load() throws -> ForgeConfig {
+        let environment = ProcessInfo.processInfo.environment
+        if let explicit = environment["FORGE_HOME"] ?? environment["FORGE_DIR"], !explicit.isEmpty {
+            let path = ((explicit as NSString).expandingTildeInPath as NSString).appendingPathComponent("config.yaml")
+            resolvedForgeDir = (path as NSString).deletingLastPathComponent
+            return try ForgeConfig.load(from: path)
+        }
         if let path = findConfigPath() {
             resolvedForgeDir = (path as NSString).deletingLastPathComponent
             return try ForgeConfig.load(from: path)

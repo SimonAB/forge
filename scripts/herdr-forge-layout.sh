@@ -17,7 +17,8 @@ if [[ "${HERDR_ENV:-}" != "1" ]]; then
 fi
 
 preset="${1:-brief}"
-forge_dir="${FORGE_DIR:-$HOME/Documents/Software/Forge}"
+script_home="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+forge_dir="${FORGE_HOME:-${FORGE_DIR:-$script_home}}"
 dash="$forge_dir/scripts/forge-dashboard.py"
 
 case "$preset" in

@@ -26,7 +26,7 @@ if str(SCRIPT_DIR) not in sys.path:
 import forge_tags  # noqa: E402
 import forge_sidecar  # noqa: E402
 
-DEFAULT_FORGE_HOME = Path.home() / "Documents" / "Software" / "Forge"
+DEFAULT_FORGE_HOME = Path.home() / "SynologyDrive" / "Software" / "Forge"
 PROJECT_TAG_DEFAULT = "🔥 Forge"
 
 
@@ -34,6 +34,7 @@ PROJECT_TAG_DEFAULT = "🔥 Forge"
 class Column:
     """Kanban column mapped to a Finder tag."""
 
+    id: str
     name: str
     tag: str
     colour: int
@@ -48,6 +49,7 @@ class Config:
     project_scan_depth: int
     columns: list[Column]
     meta_tags: list[str]
+    meta_ids: dict[str, str]
     tag_aliases: dict[str, str]
     project_tag: str | None
     archive_after_shipped_days: int
@@ -66,7 +68,7 @@ class Config:
     def column_for_tag(self, tag: str) -> Column | None:
         """Resolve a Finder tag to its column."""
 
-        resolved = self.tag_aliases.get(tag, tag)
+        resolved = self.canonical_tag(tag)
         for column in self.columns:
             if column.tag == resolved:
                 return column
@@ -81,6 +83,19 @@ class Config:
             return exact[0]
         prefixed = [c for c in self.columns if c.name.lower().startswith(lower)]
         return prefixed[0] if len(prefixed) == 1 else None
+
+    def column_for_id(self, identifier: str) -> Column | None:
+        return next((column for column in self.columns if column.id == identifier), None)
+
+    def canonical_tag(self, tag: str) -> str:
+        return self.tag_aliases.get(tag, tag)
+
+    def meta_id_for_tag(self, tag: str) -> str | None:
+        return next((identifier for identifier, display in self.meta_ids.items()
+                     if display == self.canonical_tag(tag)), None)
+
+    def meta_for_id(self, identifier: str) -> str | None:
+        return self.meta_ids.get(identifier)
 
 
 @dataclass(frozen=True)
@@ -122,10 +137,27 @@ def load_config(home: Path | None = None) -> Config:
     board = raw.get("board") or {}
     nexus = raw.get("nexus") or {}
     superproductivity = raw.get("superproductivity") or {}
-    columns = [
-        Column(name=c["name"], tag=c["tag"], colour=int(c.get("colour", 0)))
-        for c in board.get("columns") or []
-    ]
+    legacy_column_ids = {"plan", "watch", "coding", "write", "review", "shipped", "paused"}
+    columns = []
+    for raw_column in board.get("columns") or []:
+        name = str(raw_column["name"])
+        identifier = raw_column.get("id") or (name.lower() if name.lower() in legacy_column_ids else None)
+        if not isinstance(identifier, str) or not identifier:
+            raise SystemExit(f"board column {name!r} needs a stable id")
+        columns.append(Column(id=identifier, name=name, tag=str(raw_column["tag"]), colour=int(raw_column.get("colour", 0))))
+    raw_meta = board.get("meta_tags") or []
+    known_meta_ids = {"URGENT ⚠️": "urgent", "Collab 🤝": "collab", "Student 🎓": "student", "Completed ✔️": "completed", "Archived 🗄️": "completed", "sent ↗": "sent", "merged ☍": "merged", "downloaded ⤓": "downloaded", "obsolete ✕": "obsolete"}
+    meta_ids: dict[str, str] = {}
+    for item in raw_meta:
+        if isinstance(item, dict):
+            identifier, display = item.get("id"), item.get("tag")
+        else:
+            display, identifier = item, known_meta_ids.get(item)
+        if not isinstance(identifier, str) or not isinstance(display, str):
+            raise SystemExit(f"board meta tag {item!r} needs an explicit stable id")
+        if identifier in meta_ids:
+            raise SystemExit(f"duplicate board meta id {identifier!r}")
+        meta_ids[identifier] = display
     roots = raw.get("project_roots") or ([raw["workspace"]] if raw.get("workspace") else [])
     def resolve_root(value: str) -> Path:
         candidate = Path(os.path.expanduser(value))
@@ -136,7 +168,8 @@ def load_config(home: Path | None = None) -> Config:
         project_roots=[resolve_root(p) for p in roots],
         project_scan_depth=max(1, int(raw.get("project_scan_depth") or 1)),
         columns=columns,
-        meta_tags=list(board.get("meta_tags") or []),
+        meta_tags=list(meta_ids.values()),
+        meta_ids=meta_ids,
         tag_aliases=dict(board.get("tag_aliases") or {}),
         project_tag=raw.get("project_tag"),
         archive_after_shipped_days=max(0, int(board.get("archive_after_shipped_days") or 7)),
@@ -170,8 +203,9 @@ def classify(name: str, path: Path, tags: Sequence[str], config: Config, *, pref
         if person is not None:
             assignees.append(person)
             continue
-        if tag in meta_set:
-            meta.append(tag)
+        meta_id = config.meta_id_for_tag(tag)
+        if meta_id is not None:
+            meta.append(config.meta_for_id(meta_id) or tag)
             continue
         if workflow_tag is None:
             col = config.column_for_tag(tag)
@@ -181,9 +215,11 @@ def classify(name: str, path: Path, tags: Sequence[str], config: Config, *, pref
 
     sidecar = forge_sidecar.load(path) if config.sidecar_enabled and prefer_sidecar and config.prefer_sidecar else None
     if sidecar is not None:
-        workflow_tag = sidecar.workflow_tag
-        column_name = sidecar.column
-        meta = list(sidecar.meta)
+        validate_sidecar(sidecar, config)
+        column = config.column_for_id(sidecar.column or "") if sidecar.schema >= 2 else config.column_named(sidecar.column or "")
+        workflow_tag = column.tag if column else sidecar.workflow_tag
+        column_name = column.name if column else sidecar.column
+        meta = [config.meta_for_id(value) or value for value in sidecar.meta] if sidecar.schema >= 2 else list(sidecar.meta)
         assignees = [assignee_id(value) or value.lstrip("#") for value in sidecar.assignees]
 
     return Project(
@@ -200,9 +236,9 @@ def classify(name: str, path: Path, tags: Sequence[str], config: Config, *, pref
 def qualifies(tags: Sequence[str], config: Config) -> bool:
     """Return True when the folder is a Forge project."""
 
-    if not config.project_tag:
+    if not config.project_tag or config.project_tag in tags:
         return True
-    return config.project_tag in tags
+    return False
 
 
 def scan_projects(config: Config, *, prefer_sidecar: bool = True) -> list[Project]:
@@ -221,7 +257,8 @@ def scan_projects(config: Config, *, prefer_sidecar: bool = True) -> list[Projec
             if entry.name.startswith(".") or not entry.is_dir():
                 continue
             tags = forge_tags.read_tags(entry)
-            if qualifies(tags, config):
+            sidecar_present = config.sidecar_enabled and forge_sidecar.load(entry) is not None
+            if qualifies(tags, config) or sidecar_present:
                 projects.append(classify(entry.name, entry, tags, config, prefer_sidecar=prefer_sidecar))
             elif remaining > 1:
                 walk(entry, remaining - 1)
@@ -231,39 +268,102 @@ def scan_projects(config: Config, *, prefer_sidecar: bool = True) -> list[Projec
     return projects
 
 
-def sidecar_from_project(project: Project, *, source: str) -> forge_sidecar.KanbanSidecar:
+def sidecar_from_project(project: Project, config: Config, *, source: str) -> forge_sidecar.KanbanSidecar:
     """Build canonical portable state from a classified local project."""
 
+    column = config.column_named(project.column or "")
+    unknown_meta = [tag for tag in project.meta_tags if config.meta_id_for_tag(tag) is None]
+    if unknown_meta:
+        raise ValueError(f"cannot migrate unknown local meta tags: {', '.join(unknown_meta)}")
     return forge_sidecar.KanbanSidecar(
-        column=project.column,
-        workflow_tag=project.workflow_tag,
-        meta=project.meta_tags,
-        assignees=tuple(f"#{name}" for name in project.assignees),
-        updated_at=forge_sidecar.now(),
-        source=source,
+        column=column.id if column else None, workflow_tag=None,
+        meta=tuple(config.meta_id_for_tag(tag) for tag in project.meta_tags if config.meta_id_for_tag(tag)),
+        assignees=tuple(name.lower() for name in project.assignees),
+        updated_at=forge_sidecar.now(), source=source, schema=2,
     )
+
+
+def upgrade_legacy_sidecar(sidecar: forge_sidecar.KanbanSidecar, config: Config) -> forge_sidecar.KanbanSidecar | None:
+    """Return schema 2 only when every schema-1 value resolves unambiguously."""
+    column = config.column_named(sidecar.column or "")
+    if column is None and sidecar.workflow_tag:
+        column = config.column_for_tag(sidecar.workflow_tag)
+    if (sidecar.column or sidecar.workflow_tag) and column is None:
+        return None
+    meta_ids = [config.meta_id_for_tag(value) for value in sidecar.meta]
+    if any(value is None for value in meta_ids):
+        return None
+    raw_assignees = [value.lstrip("#") for value in sidecar.assignees]
+    ids = [value.lower() for value in raw_assignees]
+    if len(set(ids)) != len(ids):
+        return None
+    return forge_sidecar.KanbanSidecar(column=column.id if column else None, workflow_tag=None,
+        meta=tuple(value for value in meta_ids if value is not None), assignees=tuple(ids),
+        updated_at=sidecar.updated_at, source="migrate", schema=2)
 
 
 def write_sidecar_if_enabled(project: Project, config: Config, *, source: str) -> None:
     if config.sidecar_enabled:
-        forge_sidecar.save(project.path, sidecar_from_project(project, source=source))
+        column = config.column_named(project.column or "")
+        unknown_meta = [tag for tag in project.meta_tags if config.meta_id_for_tag(tag) is None]
+        if unknown_meta:
+            raise ValueError(f"cannot write schema-2 sidecar with unknown meta tags: {', '.join(unknown_meta)}")
+        forge_sidecar.save(project.path, sidecar_from_project(project, config, source=source))
+
+
+def validate_sidecar(sidecar: forge_sidecar.KanbanSidecar, config: Config) -> None:
+    """Refuse painting or replacing fields that configuration cannot resolve."""
+    if sidecar.schema not in (1, 2):
+        raise ValueError(f"unsupported schema {sidecar.schema}")
+    if sidecar.column:
+        column = config.column_for_id(sidecar.column) if sidecar.schema == 2 else config.column_named(sidecar.column)
+        if column is None:
+            raise ValueError(f"unknown portable column {sidecar.column!r}")
+    for value in sidecar.meta:
+        known = config.meta_for_id(value) if sidecar.schema == 2 else config.meta_id_for_tag(value)
+        if known is None:
+            raise ValueError(f"unknown portable meta {value!r}")
+
+
+def canonical_tags(project: Project, config: Config) -> list[str]:
+    """Restore canonical fields before an explicit edit without painting first."""
+    if not config.sidecar_enabled:
+        return list(project.tags)
+    if forge_sidecar.conflict_copies(project.path):
+        raise ValueError(f"portable-conflict: resolve competing sidecars at {project.path}")
+    sidecar = forge_sidecar.load(project.path)
+    return tags_from_sidecar(project.tags, sidecar, config) if sidecar else list(project.tags)
+
+
+def persist_tags(project: Project, tags: list[str], config: Config, source: str) -> None:
+    """Save portable state before replaceable native paint."""
+    updated = classify(project.name, project.path, tags, config, prefer_sidecar=False)
+    write_sidecar_if_enabled(updated, config, source=source)
+    try:
+        forge_tags.write_tags(project.path, tags)
+    except OSError as error:
+        if config.sidecar_enabled:
+            raise ValueError("portable state saved; local paint failed; retry forge fs sync --apply") from error
+        raise
 
 
 def tags_from_sidecar(existing: Sequence[str], sidecar: forge_sidecar.KanbanSidecar, config: Config) -> list[str]:
     """Paint portable kanban fields onto local tags without discarding other labels."""
 
+    validate_sidecar(sidecar, config)
     meta = set(config.meta_tags)
     tags = [
         tag for tag in existing
         if config.column_for_tag(tag) is None and tag not in meta and assignee_id(tag) is None
     ]
     workflow = sidecar.workflow_tag
-    if workflow is None and sidecar.column:
-        column = config.column_named(sidecar.column)
-        workflow = column.tag if column else None
+    if sidecar.column:
+        column = config.column_for_id(sidecar.column) if sidecar.schema >= 2 else config.column_named(sidecar.column)
+        workflow = column.tag if column else workflow
     if workflow:
         tags.append(workflow)
-    tags.extend(tag for tag in sidecar.meta if tag not in tags)
+    portable_meta = [config.meta_for_id(tag) or tag for tag in sidecar.meta] if sidecar.schema >= 2 else list(sidecar.meta)
+    tags.extend(tag for tag in portable_meta if tag not in tags)
     tags.extend(tag if tag.startswith("#") else f"#{tag}" for tag in sidecar.assignees if (tag if tag.startswith("#") else f"#{tag}") not in tags)
     return tags
 
@@ -427,11 +527,11 @@ def cmd_move(args: argparse.Namespace) -> int:
         return 1
 
     previous = matched.column or "Untagged"
-    forge_tags.replace_workflow_tag(matched.path, target.tag, config.workflow_tags)
-    if config.project_tag:
-        forge_tags.add_tag(matched.path, config.project_tag)
-    updated = classify(matched.name, matched.path, forge_tags.read_tags(matched.path), config, prefer_sidecar=False)
-    write_sidecar_if_enabled(updated, config, source="forge-move")
+    tags = [tag for tag in canonical_tags(matched, config) if config.column_for_tag(tag) is None]
+    tags.append(target.tag)
+    if config.project_tag and config.project_tag not in tags:
+        tags.append(config.project_tag)
+    persist_tags(matched, tags, config, "forge-move")
 
     if args.json:
         print(
@@ -466,7 +566,7 @@ def cmd_project_tag(args: argparse.Namespace) -> int:
         print(f"{matched.name}: {', '.join(matched.tags) or '(no tags)'}")
         return 0
 
-    tags = list(matched.tags)
+    tags = canonical_tags(matched, config)
     if args.add:
         for tag in args.add:
             if not args.force and config.column_for_tag(tag) is not None:
@@ -486,9 +586,7 @@ def cmd_project_tag(args: argparse.Namespace) -> int:
                 tags.append(tag)
     if args.remove:
         tags = [t for t in tags if t not in args.remove]
-    forge_tags.write_tags(matched.path, tags)
-    updated = classify(matched.name, matched.path, tags, config, prefer_sidecar=False)
-    write_sidecar_if_enabled(updated, config, source="project-tag")
+    persist_tags(matched, tags, config, "project-tag")
     print(f"{matched.name}: {', '.join(tags) or '(no tags)'}")
     return 0
 
@@ -505,14 +603,13 @@ def cmd_adopt(args: argparse.Namespace) -> int:
     if column is None:
         print(f"Unknown column '{args.column}'.", file=sys.stderr)
         return 1
-    tags = forge_tags.read_tags(path)
+    existing = classify(path.name, path, forge_tags.read_tags(path), config)
+    tags = canonical_tags(existing, config)
     tags = [t for t in tags if t not in config.workflow_tags]
     tags.append(column.tag)
     if config.project_tag and config.project_tag not in tags:
         tags.append(config.project_tag)
-    forge_tags.write_tags(path, tags)
-    adopted = classify(path.name, path, tags, config, prefer_sidecar=False)
-    write_sidecar_if_enabled(adopted, config, source="forge-move")
+    persist_tags(existing, tags, config, "forge-move")
     print(f"Adopted {path.name} → {column.name}  tags={tags}")
     return 0
 
@@ -525,12 +622,35 @@ def cmd_tags_doctor(args: argparse.Namespace) -> int:
     return 0
 
 
-def _sidecar_matches(project: Project, sidecar: forge_sidecar.KanbanSidecar) -> bool:
+def cmd_tags_scrub(args: argparse.Namespace) -> int:
+    """Preview removal of unrecognised local tags from discovered projects."""
+    config = load_config()
+    rows: list[dict[str, str]] = []
+    recognised = set(config.workflow_tags) | set(config.meta_tags)
+    recognised.add(config.project_tag) if config.project_tag else None
+    for project in scan_projects(config, prefer_sidecar=False):
+        unknown = [tag for tag in project.tags if tag not in recognised and assignee_id(tag) is None]
+        for tag in unknown:
+            rows.append({"path": str(project.path), "tag": tag, "classification": "unknown", "reason": "not configured workflow/meta/project/assignee tag"})
+        if args.apply and unknown:
+            forge_tags.write_tags(project.path, [tag for tag in project.tags if tag not in unknown])
+    if args.json:
+        print(json.dumps({"applied": args.apply, "changes": rows}, indent=2, sort_keys=True))
+    else:
+        print(f"tags scrub ({'applied' if args.apply else 'dry-run'}): {len(rows)} tag(s)")
+        for row in rows:
+            print(f"{row['path']}: {row['tag']} — {row['reason']}")
+    return 0
+
+
+def _sidecar_matches(project: Project, sidecar: forge_sidecar.KanbanSidecar, config: Config) -> bool:
+    column = config.column_for_id(sidecar.column or "") if sidecar.schema >= 2 else config.column_named(sidecar.column or "")
+    meta = tuple(config.meta_for_id(value) or value for value in sidecar.meta) if sidecar.schema >= 2 else sidecar.meta
     return (
-        project.column == sidecar.column
-        and project.workflow_tag == sidecar.workflow_tag
-        and tuple(project.meta_tags) == tuple(sidecar.meta)
-        and tuple(f"#{name}" for name in project.assignees) == tuple(sidecar.assignees)
+        project.column == (column.name if column else sidecar.column)
+        and project.workflow_tag == (column.tag if column else sidecar.workflow_tag)
+        and tuple(project.meta_tags) == meta
+        and tuple(name.lower() for name in project.assignees) == tuple(value.lstrip("#").lower() for value in sidecar.assignees)
     )
 
 
@@ -539,12 +659,20 @@ def _fs_changes(config: Config, *, mode: str, prefer: str = "sidecar") -> list[d
 
     changes: list[dict[str, str]] = []
     for project in scan_projects(config, prefer_sidecar=False):
+        if forge_sidecar.conflict_copies(project.path):
+            changes.append({"project": project.name, "path": str(project.path), "action": "portable-conflict", "detail": "refusing reconciliation until one sidecar is selected"})
+            continue
         sidecar = forge_sidecar.load(project.path)
         if sidecar is None:
             if project.column or project.meta_tags or project.assignees:
                 changes.append({"project": project.name, "path": str(project.path), "action": "create-sidecar", "detail": project.column or "metadata"})
             continue
-        if _sidecar_matches(project, sidecar):
+        if sidecar.schema < 2 and mode in {"doctor", "migrate"}:
+            action = "schema-stale" if mode == "doctor" else ("upgrade-sidecar" if upgrade_legacy_sidecar(sidecar, config) else "schema-stale")
+            changes.append({"project": project.name, "path": str(project.path), "action": action, "detail": "schema 1 sidecar requires explicit migration"})
+            continue
+        validate_sidecar(sidecar, config)
+        if _sidecar_matches(project, sidecar, config):
             continue
         if mode == "doctor":
             changes.append({"project": project.name, "path": str(project.path), "action": "drift", "detail": f"sidecar={sidecar.column or 'Untagged'} local={project.column or 'Untagged'}"})
@@ -576,8 +704,16 @@ def cmd_fs_migrate(args: argparse.Namespace) -> int:
     changes = _fs_changes(config, mode="migrate")
     if args.apply:
         for project in scan_projects(config, prefer_sidecar=False):
-            if forge_sidecar.load(project.path) is None and (project.column or project.meta_tags or project.assignees):
-                forge_sidecar.save(project.path, sidecar_from_project(project, source="migrate"))
+            if forge_sidecar.conflict_copies(project.path):
+                continue
+            existing = forge_sidecar.load(project.path)
+            if existing is not None and existing.schema < 2:
+                upgraded = upgrade_legacy_sidecar(existing, config)
+                if upgraded is not None:
+                    forge_sidecar.save(project.path, upgraded)
+                continue
+            if existing is None and (project.column or project.meta_tags or project.assignees):
+                forge_sidecar.save(project.path, sidecar_from_project(project, config, source="migrate"))
     _print_fs(changes, args)
     return 0
 
@@ -587,15 +723,18 @@ def cmd_fs_sync(args: argparse.Namespace) -> int:
     changes = _fs_changes(config, mode="sync", prefer=args.prefer)
     if args.apply:
         for project in scan_projects(config, prefer_sidecar=False):
+            if forge_sidecar.conflict_copies(project.path):
+                continue
             sidecar = forge_sidecar.load(project.path)
             if sidecar is None:
                 if project.column or project.meta_tags or project.assignees:
-                    forge_sidecar.save(project.path, sidecar_from_project(project, source="migrate"))
-            elif not _sidecar_matches(project, sidecar):
+                    forge_sidecar.save(project.path, sidecar_from_project(project, config, source="migrate"))
+            elif not _sidecar_matches(project, sidecar, config):
+                validate_sidecar(sidecar, config)
                 if args.prefer == "sidecar":
                     forge_tags.write_tags(project.path, tags_from_sidecar(project.tags, sidecar, config))
                 else:
-                    forge_sidecar.save(project.path, sidecar_from_project(project, source="fs-import"))
+                    forge_sidecar.save(project.path, sidecar_from_project(project, config, source="fs-import"))
     _print_fs(changes, args)
     return 0
 
@@ -702,6 +841,18 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument("path")
     doctor.set_defaults(func=cmd_tags_doctor)
 
+    scrub = sub.add_parser("tags-scrub", help="Preview removal of unrecognised project tags")
+    scrub.add_argument("--apply", action="store_true", help="Apply exactly the previewed removals")
+    scrub.add_argument("--json", action="store_true")
+    scrub.set_defaults(func=cmd_tags_scrub)
+
+    tags = sub.add_parser("tags", help="Inspect or scrub local project tags")
+    tags_sub = tags.add_subparsers(dest="tags_command", required=True)
+    tags_scrub = tags_sub.add_parser("scrub", help="Preview removal of unrecognised project tags")
+    tags_scrub.add_argument("--apply", action="store_true")
+    tags_scrub.add_argument("--json", action="store_true")
+    tags_scrub.set_defaults(func=cmd_tags_scrub)
+
     fs = sub.add_parser("fs", help="Portable kanban sidecar ↔ Linux tags")
     fs_sub = fs.add_subparsers(dest="fs_command", required=True)
     fs_doctor = fs_sub.add_parser("doctor", help="Report .forge/kanban.toml drift")
@@ -755,4 +906,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except (ValueError, OSError) as error:
+        print(f"Forge: {error}", file=sys.stderr)
+        raise SystemExit(1)

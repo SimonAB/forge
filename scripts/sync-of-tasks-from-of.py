@@ -94,13 +94,14 @@ function() {
 def resolve_forge_home() -> Path:
     home = Path.home()
     for candidate in (
+        home / "SynologyDrive/Software/Forge",
         home / "Documents/Software/Forge",
         home / "Documents/Forge",
         home / "Documents/Work/Projects/Forge",
     ):
         if (candidate / "config.yaml").exists() or (candidate / "config.sample.yaml").exists():
             return candidate
-    return home / "Documents/Software/Forge"
+    return home / "SynologyDrive/Software/Forge"
 
 
 def export_omnifocus() -> dict:

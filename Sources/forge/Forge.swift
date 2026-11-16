@@ -12,6 +12,7 @@ struct Forge: AsyncParsableCommand {
             BoardCommand.self,
             MoveCommand.self,
             ProjectTagCommand.self,
+            TagsCommand.self,
             ArchiveCommand.self,
             StatusCommand.self,
             CalendarCommand.self,

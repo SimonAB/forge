@@ -71,8 +71,12 @@ public struct WorkspaceScanner: Sendable {
             }
 
             let tags = tagReader(fullPath)
-            if qualifiesAsProject(tags: tags) {
-                let project = classify(name: item, path: fullPath, tags: tags)
+            // A valid sidecar independently establishes project identity after a
+            // file transfer has stripped local Finder/xattr tags.
+            let hasSidecar = config.nexus.sidecarEnabled
+                && fileManager.fileExists(atPath: KanbanSidecarStore.path(forProjectDirectory: fullPath))
+            if qualifiesAsProject(tags: tags) || hasSidecar {
+                let project = try classify(name: item, path: fullPath, tags: tags)
                 projects.append(project)
             } else if remainingDepth > 1 {
                 try collectProjects(
@@ -106,8 +110,10 @@ public struct WorkspaceScanner: Sendable {
             }
 
             let tags = await tagReader(fullPath)
-            if qualifiesAsProject(tags: tags) {
-                let project = classify(name: item, path: fullPath, tags: tags)
+            let hasSidecar = config.nexus.sidecarEnabled
+                && fileManager.fileExists(atPath: KanbanSidecarStore.path(forProjectDirectory: fullPath))
+            if qualifiesAsProject(tags: tags) || hasSidecar {
+                let project = try classify(name: item, path: fullPath, tags: tags)
                 projects.append(project)
             } else if remainingDepth > 1 {
                 try await collectProjects(
@@ -128,7 +134,7 @@ public struct WorkspaceScanner: Sendable {
 
     /// Classify a directory's tags into workflow column and meta tags.
     /// When `nexus.prefer_sidecar` and a sidecar exist, sidecar column/meta win for classification.
-    private func classify(name: String, path: String, tags: [String]) -> Project {
+    private func classify(name: String, path: String, tags: [String]) throws -> Project {
         var workflowTag: String?
         var columnName: String?
         var metaTags: [String] = []
@@ -154,14 +160,23 @@ public struct WorkspaceScanner: Sendable {
         }
 
         if config.nexus.sidecarEnabled, config.nexus.preferSidecar,
-           let sidecar = try? KanbanSidecarStore.load(projectPath: path) {
+           let sidecar = try KanbanSidecarStore.load(projectPath: path) {
+            try KanbanSidecarStore.validate(sidecar, config: config)
+            workflowTag = nil
+            columnName = nil
+            metaTags = []
+            assignees = []
             if let col = sidecar.column {
-                columnName = col
-                workflowTag = sidecar.workflowTag
-                    ?? config.board.columns.first(where: { $0.name == col })?.tag
+                let resolved = sidecar.schema >= 2
+                    ? config.board.column(forID: col)
+                    : config.board.columns.first(where: { $0.name == col })
+                columnName = resolved?.name ?? col
+                workflowTag = resolved?.tag ?? sidecar.workflowTag
             }
             if !sidecar.meta.isEmpty {
-                metaTags = sidecar.meta
+                metaTags = sidecar.schema >= 2
+                    ? sidecar.meta.compactMap(config.board.meta(forID:)).map(\.tag)
+                    : sidecar.meta
             }
             if !sidecar.assignees.isEmpty {
                 assignees = sidecar.assignees.map {

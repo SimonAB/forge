@@ -142,12 +142,12 @@ public enum KanbanArchivePolicy {
         if leavingShipped {
             try ShippedArchiveStore.clearShipped(forgeDir: forgeDir, folderName: folderName)
             if let tag = completedTag(in: config.board) {
-                try tagStore.removeTag(tag, at: path)
+                try KanbanNexus.changeProjectTag(path: path, tag: tag, adding: false, config: config, tagStore: tagStore)
             }
             for legacy in tagStore.tags(at: path).filter({
                 $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().hasPrefix("ARCHIVED")
             }) {
-                try tagStore.removeTag(legacy, at: path)
+                try KanbanNexus.changeProjectTag(path: path, tag: legacy, adding: false, config: config, tagStore: tagStore)
             }
         }
     }
@@ -170,9 +170,9 @@ public enum KanbanArchivePolicy {
                 continue
             }
             for tag in legacy {
-                try tagStore.removeTag(tag, at: project.path)
+                try KanbanNexus.changeProjectTag(path: project.path, tag: tag, adding: false, config: config, tagStore: tagStore)
             }
-            try tagStore.addTag(completed, at: project.path)
+            try KanbanNexus.changeProjectTag(path: project.path, tag: completed, adding: true, config: config, tagStore: tagStore)
             migrated.append(project.name)
         }
         return migrated
@@ -238,7 +238,7 @@ public enum KanbanArchivePolicy {
             }
 
             do {
-                try tagStore.addTag(completedTag, at: project.path)
+                try KanbanNexus.changeProjectTag(path: project.path, tag: completedTag, adding: true, config: config, tagStore: tagStore)
                 completed.append(project.name)
             } catch {
                 errors.append("\(project.name): \(error.localizedDescription)")

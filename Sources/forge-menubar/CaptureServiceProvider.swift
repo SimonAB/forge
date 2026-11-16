@@ -93,11 +93,9 @@ final class CaptureServiceProvider: NSObject {
            FileManager.default.fileExists(atPath: preferred) {
             return (preferred as NSString).deletingLastPathComponent
         }
-        let candidates = [
-            "\(home)/Documents/Software/Forge",
-            "\(home)/Documents/Forge",
-            "\(home)/Documents/Work/Projects/Forge",
-        ]
+        let candidates = ForgePaths.configCandidatePaths(home: home).map {
+            ($0 as NSString).deletingLastPathComponent
+        }
         return candidates.first {
             FileManager.default.fileExists(atPath: "\($0)/config.yaml")
                 || FileManager.default.fileExists(atPath: "\($0)/config.sample.yaml")

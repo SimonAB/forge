@@ -29,6 +29,7 @@ class FinderTagCompatTests(unittest.TestCase):
         self.assertTrue(data.startswith(b"bplist"))
         self.assertEqual(plistlib.loads(data), ["Plan 📐", "🔥 Forge"])
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux xattr namespace")
     def test_linux_write_uses_user_namespace(self) -> None:
         """Linux writes must use the user. xattr prefix."""
 
@@ -37,6 +38,7 @@ class FinderTagCompatTests(unittest.TestCase):
             "user.com.apple.metadata:_kMDItemUserTags",
         )
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux xattr namespace")
     def test_round_trip_xattr_and_sidecar(self) -> None:
         """Writing tags persists both xattr and sidecar; reads agree."""
 
@@ -54,6 +56,7 @@ class FinderTagCompatTests(unittest.TestCase):
                 ",".join(tags),
             )
 
+    @unittest.skipUnless(hasattr(os, "setxattr"), "Native xattr API unavailable")
     def test_replace_workflow_preserves_meta(self) -> None:
         """Column moves keep meta and project tags."""
 
@@ -72,6 +75,7 @@ class FinderTagCompatTests(unittest.TestCase):
             self.assertIn("🔥 Forge", got)
             self.assertIn("#Alice", got)
 
+    @unittest.skipUnless(hasattr(os, "setxattr"), "Native xattr API unavailable")
     def test_import_apple_named_xattr_when_present(self) -> None:
         """Reader accepts the bare Apple key if the filesystem allows it."""
 
@@ -102,6 +106,48 @@ class FinderTagCompatTests(unittest.TestCase):
             forge_sidecar.save(folder, original)
             self.assertEqual(forge_sidecar.load(folder), original)
 
+    def test_schema_two_sidecar_is_canonical_and_never_writes_workflow_tag(self) -> None:
+        """Schema 2 stores portable IDs only and is written atomically."""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "Demo"
+            folder.mkdir()
+            sidecar = forge_sidecar.KanbanSidecar(
+                column="coding", workflow_tag="Coding 🤖", meta=("urgent",),
+                assignees=("alice",), updated_at="2026-09-07T12:00:00.000Z",
+                source="forge-move", schema=2,
+            )
+            forge_sidecar.save(folder, sidecar)
+            text = forge_sidecar.path_for(folder).read_text(encoding="utf-8")
+            self.assertIn('schema = 2', text)
+            self.assertNotIn("workflow_tag", text)
+            self.assertEqual(forge_sidecar.load(folder).assignees, ("alice",))
+
+    def test_sidecar_only_folder_is_discovered(self) -> None:
+        """A portable project survives an xattr-stripping file transfer."""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            folder = home / "projects" / "Demo"
+            folder.mkdir(parents=True)
+            (home / "config.yaml").write_text(
+                "project_roots: [projects]\n"
+                "board:\n"
+                "  columns: [{id: coding, name: Coding, tag: 'Coding 🤖', colour: 5}]\n"
+                "  meta_tags: [{id: urgent, tag: 'URGENT ⚠️'}]\n"
+                "project_tag: '🔥 Forge'\n"
+                "nexus: {sidecar_enabled: true}\n",
+                encoding="utf-8",
+            )
+            forge_sidecar.save(folder, forge_sidecar.KanbanSidecar(
+                column="coding", workflow_tag=None, meta=("urgent",), assignees=(),
+                updated_at="2026-09-07T12:00:00.000Z", source="forge-move", schema=2,
+            ))
+            config = __import__("importlib").machinery.SourceFileLoader("linux_forge", str(FORGE_SCRIPT)).load_module().load_config(home)
+            projects = __import__("importlib").machinery.SourceFileLoader("linux_forge2", str(FORGE_SCRIPT)).load_module().scan_projects(config)
+            self.assertEqual([project.name for project in projects], ["Demo"])
+
+    @unittest.skipUnless(hasattr(os, "setxattr"), "Native xattr API unavailable")
     def test_fs_migrate_creates_canonical_sidecar(self) -> None:
         """The CLI migrates existing local tags only when --apply is supplied."""
 
@@ -130,7 +176,7 @@ class FinderTagCompatTests(unittest.TestCase):
                 [sys.executable, str(FORGE_SCRIPT), "fs", "migrate", "--apply"],
                 text=True, capture_output=True, check=True, env=env,
             )
-            self.assertEqual(forge_sidecar.load(folder).column, "Coding")
+            self.assertEqual(forge_sidecar.load(folder).column, "coding")
 
     def test_capture_refuses_legacy_task_store(self) -> None:
         """Linux capture does not silently create the retired local task database."""

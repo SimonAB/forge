@@ -33,7 +33,7 @@ public struct FinderTagStore: Sendable {
     /// Read the binary-plist tag xattr directly (Apple or Linux user. key).
     private func readTagsFromXattr(at path: String) -> [String]? {
         for name in [Self.tagXattrName, Self.linuxTagXattrName] {
-            var size = getxattr(path, name, nil, 0, 0, 0)
+            let size = getxattr(path, name, nil, 0, 0, 0)
             if size <= 0 { continue }
             var buffer = [UInt8](repeating: 0, count: Int(size))
             let readSize = buffer.withUnsafeMutableBytes { raw in

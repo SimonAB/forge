@@ -56,13 +56,14 @@ def resolve_forge_home() -> Path:
     """Return Forge home containing config.yaml."""
     home = Path.home()
     for candidate in (
+        home / "SynologyDrive/Software/Forge",
         home / "Documents/Software/Forge",
         home / "Documents/Forge",
         home / "Documents/Work/Projects/Forge",
     ):
         if (candidate / "config.yaml").exists():
             return candidate
-    return home / "Documents/Software/Forge"
+    return home / "SynologyDrive/Software/Forge"
 
 
 def export_flagged_omnifocus() -> dict[str, Any]:
