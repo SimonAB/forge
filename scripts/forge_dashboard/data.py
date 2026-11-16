@@ -21,13 +21,14 @@ def resolve_forge_home() -> Path:
         return Path(env).expanduser()
     home = Path.home()
     for candidate in (
+        home / "SynologyDrive/Software/Forge",
         home / "Documents/Software/Forge",
         home / "Documents/Forge",
         home / "Documents/Work/Projects/Forge",
     ):
         if (candidate / "config.yaml").exists() or (candidate / "config.sample.yaml").exists():
             return candidate
-    return home / "Documents/Software/Forge"
+    return home / "SynologyDrive/Software/Forge"
 
 
 def resolve_forge_bin(forge_home: Path) -> str:
@@ -126,6 +127,7 @@ class DashboardSnapshot:
     due_overdue: list[DueTaskView] = field(default_factory=list)
     due_today: list[DueTaskView] = field(default_factory=list)
     due_upcoming: list[DueTaskView] = field(default_factory=list)
+    scheduled_tasks: list[dict[str, str]] = field(default_factory=list)
     world_projects: int = 0
     world_open_tasks: int = 0
     world_inbox: int = 0
@@ -220,6 +222,7 @@ def _load_sp_tasks(snap: DashboardSnapshot, root: Path, config, due_days: int) -
     snap.world_inbox = len(inbox)
     snap.world_projects = int(stats.get("projects", 0))
     snap.world_open_tasks = int(stats.get("open_tasks", 0))
+    snap.scheduled_tasks = stats.get("scheduled_tasks", [])
     for item in tasks:
         project = projects_by_id.get(item.project_id)
         _append_due(snap, DueTaskView(
@@ -406,6 +409,7 @@ def snapshot_to_dict(snap: DashboardSnapshot, *, show: int = 8) -> dict:
         "inbox_count": snap.world_inbox,
         "calendar_error": snap.calendar_error,
         "calendar_today": [event_row(event) for event in snap.calendar_today[:limit]],
+        "scheduled_tasks": snap.scheduled_tasks[:limit],
         "due_overdue": [due_row(item) for item in snap.due_overdue[:limit]],
         "due_today": [due_row(item) for item in snap.due_today[:limit]],
         "due_upcoming": [due_row(item) for item in snap.due_upcoming[:limit]],

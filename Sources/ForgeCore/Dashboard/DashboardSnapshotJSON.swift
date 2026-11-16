@@ -42,6 +42,20 @@ public struct DashboardSnapshotJSON: Codable, Sendable {
         public let upcoming: Int
     }
 
+    public struct ScheduledTask: Codable, Sendable, Identifiable {
+        public var id: String { taskID }
+        public let taskID: String
+        public let title: String
+        public let projectName: String
+        public let planned: String
+
+        enum CodingKeys: String, CodingKey {
+            case taskID = "task_id"
+            case projectName = "project_name"
+            case title, planned
+        }
+    }
+
     public struct DueTask: Codable, Sendable, Identifiable {
         public var id: String { taskID }
         public let taskID: String
@@ -92,6 +106,7 @@ public struct DashboardSnapshotJSON: Codable, Sendable {
     public let inboxCount: Int
     public let calendarError: String?
     public let calendarToday: [CalendarEvent]
+    public let scheduledTasks: [ScheduledTask]
     public let dueOverdue: [DueTask]
     public let dueToday: [DueTask]
     public let dueUpcoming: [DueTask]
@@ -109,6 +124,7 @@ public struct DashboardSnapshotJSON: Codable, Sendable {
         case inboxCount = "inbox_count"
         case calendarError = "calendar_error"
         case calendarToday = "calendar_today"
+        case scheduledTasks = "scheduled_tasks"
         case dueOverdue = "due_overdue"
         case dueToday = "due_today"
         case dueUpcoming = "due_upcoming"
@@ -127,6 +143,7 @@ public struct DashboardSnapshotJSON: Codable, Sendable {
         inboxCount = try container.decodeIfPresent(Int.self, forKey: .inboxCount) ?? world.inbox
         calendarError = try container.decodeIfPresent(String.self, forKey: .calendarError)
         calendarToday = try container.decode([CalendarEvent].self, forKey: .calendarToday)
+        scheduledTasks = try container.decodeIfPresent([ScheduledTask].self, forKey: .scheduledTasks) ?? []
         dueOverdue = try container.decode([DueTask].self, forKey: .dueOverdue)
         dueToday = try container.decode([DueTask].self, forKey: .dueToday)
         dueUpcoming = try container.decode([DueTask].self, forKey: .dueUpcoming)

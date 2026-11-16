@@ -27,17 +27,18 @@ legacy task index (`.forge/tasks.db` / `TASKS.toml`).
 Install the Python helpers once from Forge's directory (Python 3.11 or later):
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r scripts/requirements.txt
-source .venv/bin/activate
+bash scripts/setup-python.sh
+source ~/.local/share/forge/venv/bin/activate
 ```
 
-The CLI and app prefer this persistent environment for capture, dashboard, and
-SP helpers. Morning pull also uses it. Direct Python commands below assume the
-environment is activated. Configuration uses PyYAML's safe loader; `enabled`
-must be a YAML boolean. Quoted project names and inline comments are supported.
+The runtime lives outside the synchronised repository at
+`~/.local/share/forge/venv`. On macOS the setup script prefers Miniforge;
+`FORGE_BOOTSTRAP_PYTHON` can select another interpreter. Re-run setup on each
+machine rather than copying a virtual environment through Synology. The CLI,
+app and morning pull prefer this runtime; a working repository `.venv` remains
+a compatibility fallback.
 
-1. Install the stable desktop app (validated against 18.x local REST).
+1. Install the stable desktop app (validated against 20.0.0 local REST).
 2. Enable **Settings → Misc → Local REST API** (`http://127.0.0.1:3876`).
 3. Store the token (never put it in `config.yaml` or shell history):
 
@@ -79,7 +80,7 @@ Forge focuses `#/project/<id>/tasks` via `scripts/forge-sp-focus-project.py`
 
 ```sh
 # Manual focus (same helper the app uses)
-.venv/bin/python scripts/forge-sp-focus-project.py '<sp-project-id>'
+~/.local/share/forge/venv/bin/python scripts/forge-sp-focus-project.py '<sp-project-id>'
 ```
 
 The first focus in a session may relaunch SP with `--remote-debugging-port=9222`
@@ -124,8 +125,8 @@ forge superproductivity mirror-menu-tree --dry-run
 # or: python3 scripts/forge-sp-menu-tree.py --forge-home . --dry-run
 
 # Apply (relaunches SP briefly with CDP; needs websocket-client)
-python3 -m venv .venv && .venv/bin/python -m pip install -r scripts/requirements.txt
-.venv/bin/python scripts/forge-sp-menu-tree.py --forge-home .
+bash scripts/setup-python.sh
+~/.local/share/forge/venv/bin/python scripts/forge-sp-menu-tree.py --forge-home .
 # or: forge superproductivity mirror-menu-tree
 ```
 
@@ -214,7 +215,7 @@ OF RRULEs with:
 
 ```sh
 python3 scripts/of-to-sp-repeats.py          # dry-run
-.venv/bin/python scripts/of-to-sp-repeats.py --apply   # CDP write + reload
+~/.local/share/forge/venv/bin/python scripts/of-to-sp-repeats.py --apply   # CDP write + reload
 ```
 
 This writes IndexedDB `state_cache` (same technique as menu-tree mirror). Series
@@ -292,8 +293,11 @@ python3 scripts/forge-superproductivity.py --forge-home . --json sync --apply Fo
 ```
 
 Durations are milliseconds in SP and whole minutes in `TASKS.toml`. Date-only
-deadlines use `dueDay`; timed deadlines use `dueWithTime`; planned dates use
-`plannedAt`. Sync never auto-deletes. Prefer **one task backend per project**.
+work allocations use `dueDay`; timed work allocations use `dueWithTime`. Actual
+deadlines use `deadlineDay` / `deadlineWithTime`. The adapter reads legacy
+`plannedAt` as a fallback, but writes current fields. Briefs and dashboards keep
+planned work separate from overdue/deadline counts. A scheduled date does not
+establish urgency. Sync never auto-deletes. Prefer **one task backend per project**.
 
 ## Planned (not yet shipped)
 

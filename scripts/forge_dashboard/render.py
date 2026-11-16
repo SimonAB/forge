@@ -219,6 +219,11 @@ def render_full(snap: DashboardSnapshot, *, show: int = 10) -> str:
     lines.extend(_box("Schedule today", [_fmt_event(event) for event in snap.calendar_today[:show]]))
     lines.append("")
 
+    planned_lines = [f"{item['planned'][:16]} {item['project_name']}: {item['title']}"
+                     for item in snap.scheduled_tasks[:show]]
+    lines.extend(_box("Planned work", planned_lines or ["(none)"], width=width))
+    lines.append("")
+
     inbox_lines = [f"☐ {item.title}" for item in snap.inbox[:show]]
     lines.extend(_box(f"Inbox ({snap.world_inbox})", inbox_lines or ["(empty)"], width=width))
     lines.append("")

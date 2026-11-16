@@ -65,4 +65,16 @@ struct ExecutablePathResolverTests {
         )
         #expect(found == embedded.path)
     }
+    @Test("Machine-local Python takes precedence over the synced environment")
+    func machineLocalPythonPrecedesLegacyEnvironment() throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let local = temp.appendingPathComponent(".local/share/forge/venv/bin/python")
+        try FileManager.default.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("#!/bin/sh\n".utf8).write(to: local)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: local.path)
+        #expect(ExecutablePathResolver.forgePython(in: temp.appendingPathComponent("synced").path,
+            home: temp.path) == local.path)
+    }
+
 }

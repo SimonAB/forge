@@ -9,5 +9,5 @@ import Testing
     defer { try? FileManager.default.removeItem(at: root) }
     try Data("#!/bin/sh\n".utf8).write(to: binary)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
-    #expect(SuperProductivityFocus.preferredPython(forgeDir: root.path) == binary.path)
+    #expect(SuperProductivityFocus.preferredPython(forgeDir: root.path, home: root.path) == binary.path)
 }

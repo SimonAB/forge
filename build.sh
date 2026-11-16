@@ -1,31 +1,36 @@
 #!/bin/zsh
 #
 # Forge build script — run this on each Mac to build and install Forge.
-# The source code syncs via iCloud Drive; this script builds locally.
+# Source files may be synchronised; compilation stays in a local scratch directory.
 #
 # Flags:
 #   --no-clean         Skip `swift package clean` (faster rebuilds)
 #   --no-launch-agent  Skip writing/loading the login Launch Agent
+#   --no-install       Compile and verify binaries without installing or launching
 #
-set -e
+# FORGE_BUILD_DIR overrides the local scratch directory (default: ~/.forge-build).
+#
+set -euo pipefail
 
-FORGE_DIR="$(cd "$(dirname "$0")" && pwd)"
-BUILD_DIR="$HOME/.forge-build"
+FORGE_DIR="$(cd "$(dirname "$0")" && pwd -P)"
+BUILD_DIR="${FORGE_BUILD_DIR:-$HOME/.forge-build}"
 LAUNCH_AGENT="$HOME/Library/LaunchAgents/com.forge.menubar.plist"
 DO_CLEAN=1
 DO_LAUNCH_AGENT=1
+DO_INSTALL=1
 
 for arg in "$@"; do
     case "$arg" in
         --no-clean) DO_CLEAN=0 ;;
         --no-launch-agent) DO_LAUNCH_AGENT=0 ;;
+        --no-install) DO_INSTALL=0 ;;
         -h|--help)
-            echo "Usage: zsh build.sh [--no-clean] [--no-launch-agent]"
+            echo "Usage: zsh build.sh [--no-clean] [--no-launch-agent] [--no-install]"
             exit 0
             ;;
         *)
             echo "Unknown option: $arg" >&2
-            echo "Usage: zsh build.sh [--no-clean] [--no-launch-agent]" >&2
+            echo "Usage: zsh build.sh [--no-clean] [--no-launch-agent] [--no-install]" >&2
             exit 1
             ;;
     esac
@@ -37,63 +42,50 @@ echo "Source:  $FORGE_DIR"
 echo "Build:   $BUILD_DIR"
 echo ""
 
-# 1. Create local build directory (outside iCloud Drive)
-if [ ! -d "$BUILD_DIR" ]; then
-    mkdir -p "$BUILD_DIR"
-    echo "✓ Created build directory at $BUILD_DIR"
-fi
-
-# Reset stale cache when Forge was moved (workspace-state still references the old tree).
-if [ -f "$BUILD_DIR/workspace-state.json" ] && grep -q '"path"' "$BUILD_DIR/workspace-state.json" 2>/dev/null; then
-    if grep -q "$BUILD_DIR" "$BUILD_DIR/workspace-state.json" 2>/dev/null; then
-        : # cache paths already point at the local build directory
-    elif grep -q 'Documents/Forge/.build' "$BUILD_DIR/workspace-state.json" 2>/dev/null \
-        || ! grep -q "$FORGE_DIR" "$BUILD_DIR/workspace-state.json" 2>/dev/null; then
-        echo "Resetting stale build cache after Forge directory move..."
-        rm -rf "$BUILD_DIR"/*
-    fi
-fi
-
-# Ensure .build symlink points to local directory
-if [ -d "$FORGE_DIR/.build" ] && [ ! -L "$FORGE_DIR/.build" ]; then
-    echo "Moving existing .build out of iCloud Drive..."
-    mv "$FORGE_DIR/.build" "$BUILD_DIR.old"
-    rsync -a "$BUILD_DIR.old/" "$BUILD_DIR/"
-    rm -rf "$BUILD_DIR.old"
-fi
-
-if [ ! -L "$FORGE_DIR/.build" ]; then
-    ln -s "$BUILD_DIR" "$FORGE_DIR/.build"
-    echo "✓ Symlinked .build → $BUILD_DIR"
-fi
-
-# 2. Check toolchain prerequisites, then build
+# Check prerequisites before modifying local build state.
 if ! command -v swift >/dev/null 2>&1; then
-    echo "Error: Swift toolchain not found."
-    echo "Install Xcode (or the Command Line Tools via 'xcode-select --install') and re-run this script."
+    echo "Error: Swift toolchain not found." >&2
+    echo "Install Xcode (or the Command Line Tools via 'xcode-select --install') and re-run this script." >&2
     exit 1
 fi
 
+# Give SwiftPM an explicit local path. Existing .build directories and symlinks
+# are left untouched; transferred symlinks must not select the compiler cache.
+mkdir -p "$BUILD_DIR"
+BUILD_DIR="$(cd "$BUILD_DIR" && pwd -P)"
+case "$FORGE_DIR/" in
+    "$BUILD_DIR/"*)
+        echo "Error: FORGE_BUILD_DIR must not be the source directory or one of its parents." >&2
+        exit 1 ;;
+esac
+
 echo ""
-echo "Building Forge (menubar app and board app first; CLI may take longer due to dependency plugins)..."
+echo "Building Forge (CLI, menubar and board apps)..."
 cd "$FORGE_DIR"
 if [ "$DO_CLEAN" -eq 1 ]; then
     # Clean first so ForgeUI (board backgrounds, tints) and all targets are fully rebuilt
-    swift package clean 2>&1 || true
+    swift package --scratch-path "$BUILD_DIR" clean
 else
     echo "Skipping swift package clean (--no-clean)"
 fi
 # Single full build so all products (forge, forge-menubar, forge-board) are applied to the output directory
-swift build -c debug 2>&1
-BIN_PATH=$(swift build -c debug --show-bin-path)
+swift build -c debug --scratch-path "$BUILD_DIR"
+BIN_PATH=$(swift build -c debug --scratch-path "$BUILD_DIR" --show-bin-path)
 
-if [ ! -f "$BIN_PATH/forge" ] || [ ! -f "$BIN_PATH/forge-menubar" ]; then
+if [ ! -x "$BIN_PATH/forge" ] || [ ! -x "$BIN_PATH/forge-menubar" ]; then
     echo "Error: build succeeded but forge or forge-menubar binary not found at $BIN_PATH" >&2
     exit 1
 fi
 
 echo ""
 echo "✓ Build complete"
+
+if [ "$DO_INSTALL" -eq 0 ]; then
+    "$BIN_PATH/forge" --version
+    echo "Build complete; installation skipped (--no-install)."
+    echo "Binaries: $BIN_PATH"
+    exit 0
+fi
 
 # 3. Generate the app icon (optional, requires Pillow)
 # Generate into the local build directory, then bundle it into Forge.app.
@@ -112,6 +104,7 @@ echo "✓ Installed Forge.app → /Applications/Forge.app"
 
 # 5. Optional: install Launch Agent for auto-start at login
 if [ "$DO_LAUNCH_AGENT" -eq 1 ]; then
+    mkdir -p "$(dirname "$LAUNCH_AGENT")"
     cat > "$LAUNCH_AGENT" << 'LAEOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

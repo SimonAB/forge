@@ -17,7 +17,8 @@ set -euo pipefail
 list_name="Inbox"
 dry_run=0
 do_complete=1
-forge_dir="${FORGE_DIR:-$HOME/Documents/Software/Forge}"
+script_home="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+forge_dir="${FORGE_HOME:-${FORGE_DIR:-$script_home}}"
 forge_bin="${FORGE_BIN:-}"
 
 usage() {
@@ -31,7 +32,7 @@ Options:
   --list NAME       Reminders list title (default: Inbox)
   --dry-run         List candidates only; do not capture or complete
   --no-complete     Capture but leave reminders incomplete (receipts prevent recapture)
-  --forge-home DIR  Forge home (default: FORGE_DIR or ~/Documents/Software/Forge)
+  --forge-home DIR  Forge home (default: FORGE_HOME / FORGE_DIR or script location)
   --forge PATH      forge binary (default: FORGE_BIN, then PATH, then ~/bin/forge)
   -h, --help        Show this help
 
@@ -92,4 +93,8 @@ export DRAIN_DO_COMPLETE="$do_complete"
 export DRAIN_FORGE_BIN="$forge_bin"
 export DRAIN_FORGE_DIR="$forge_dir"
 
-python3 "$(dirname "$0")/reminders_capture_drain.py"
+if [[ -x "$HOME/.local/share/forge/venv/bin/python" ]]; then
+  "$HOME/.local/share/forge/venv/bin/python" "$(dirname "$0")/reminders_capture_drain.py"
+else
+  python3 "$(dirname "$0")/reminders_capture_drain.py"
+fi

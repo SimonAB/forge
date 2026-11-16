@@ -13,7 +13,8 @@
 
 set -euo pipefail
 
-forge_dir="${FORGE_DIR:-$HOME/Documents/Software/Forge}"
+script_home="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+forge_dir="${FORGE_HOME:-${FORGE_DIR:-$script_home}}"
 cache_dir="$forge_dir/.cache/morning-review"
 
 if [[ -n "${FORGE_BIN:-}" ]]; then
@@ -29,7 +30,9 @@ fi
 
 mkdir -p "$cache_dir"
 cd "$forge_dir"
-if [[ -x "$forge_dir/.venv/bin/python3" ]]; then
+if [[ -x "$HOME/.local/share/forge/venv/bin/python3" ]]; then
+  export PATH="$HOME/.local/share/forge/venv/bin:$PATH"
+elif [[ -x "$forge_dir/.venv/bin/python3" ]]; then
   export PATH="$forge_dir/.venv/bin:$PATH"
 fi
 

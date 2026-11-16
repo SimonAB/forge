@@ -88,6 +88,15 @@ struct DashboardPopoverView: View {
                             }
                         }
                     }
+                    dashboardSection("Planned work", isEmpty: snapshot.scheduledTasks.isEmpty, empty: "None") {
+                        ForEach(snapshot.scheduledTasks) { task in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(task.title).lineLimit(2)
+                                Text("\(task.planned.prefix(16)) · \(task.projectName)")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
                     dashboardSection(
                         "Inbox (\(snapshot.inboxCount))",
                         isEmpty: snapshot.inbox.isEmpty,

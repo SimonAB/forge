@@ -12,7 +12,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-FORGE_DIR = Path(os.environ.get("FORGE_DIR", Path.home() / "Documents/Software/Forge"))
+FORGE_DIR = Path(os.environ.get("FORGE_HOME") or os.environ.get("FORGE_DIR", Path(__file__).resolve().parent.parent))
 RAW_SCRIPT = Path(__file__).with_name("forge-brief.py")
 
 

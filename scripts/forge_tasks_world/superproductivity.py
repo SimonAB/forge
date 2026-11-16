@@ -479,18 +479,18 @@ def _created_task_id(created: Any) -> str:
 
 
 def _task_due_day(task: dict[str, Any]) -> str | None:
-    """Return YYYY-MM-DD due day from an SP task, if any."""
-    due_day = task.get("dueDay")
+    """Return a real deadline day, never the planned work date."""
+    due_day = task.get("deadlineDay")
     if isinstance(due_day, str) and due_day.strip():
         return due_day.strip()[:10]
-    due_with_time = task.get("dueWithTime")
+    due_with_time = task.get("deadlineWithTime")
     if due_with_time is None:
         return None
     try:
         millis = int(due_with_time)
     except (TypeError, ValueError):
         return None
-    return datetime.fromtimestamp(millis / 1000.0, tz=timezone.utc).date().isoformat()
+    return datetime.fromtimestamp(millis / 1000.0, tz=timezone.utc).astimezone().date().isoformat()
 
 
 def _parse_source_from_notes(notes: str | None) -> str | None:
@@ -677,11 +677,22 @@ class SpTaskStore:
         title_by_id.setdefault(INBOX_PROJECT_ID, "Inbox")
         rows: list[SpDueItem] = []
         open_count = 0
+        scheduled_tasks: list[dict[str, str]] = []
         for project_id, project_name in title_by_id.items():
             for task in self.client.tasks(project_id, include_done=False):
                 if task.get("isDone"):
                     continue
                 open_count += 1
+                planned = _scheduled_from_remote(task)
+                if planned:
+                    try:
+                        planned_day = date.fromisoformat(planned[:10])
+                    except ValueError:
+                        planned_day = None
+                    if planned_day and today <= planned_day and planned_day.toordinal() <= horizon:
+                        scheduled_tasks.append({"task_id": str(task.get("id") or ""),
+                            "title": str(task.get("title") or ""), "project_id": project_id,
+                            "project_name": project_name or project_id, "planned": planned})
                 due = _task_due_day(task)
                 if not due:
                     continue
@@ -709,6 +720,7 @@ class SpTaskStore:
             "open_tasks": open_count,
             "db_path": self.client.config.endpoint,
             "backend": BACKEND,
+            "scheduled_tasks": sorted(scheduled_tasks, key=lambda item: (item["planned"], item["title"])),
         }
         return rows, status
 
@@ -833,10 +845,10 @@ def _planned_to_ms(value: str | None) -> int | None:
 
 def _due_from_remote(item: dict[str, Any]) -> str | None:
     """Prefer date-only deadlines; preserve timed deadlines as instants."""
-    due_day = item.get("dueDay")
+    due_day = item.get("deadlineDay")
     if due_day:
         return str(due_day)[:10]
-    due_with_time = item.get("dueWithTime")
+    due_with_time = item.get("deadlineWithTime")
     if due_with_time is None or due_with_time == "":
         return None
     if isinstance(due_with_time, (int, float)):
@@ -845,18 +857,27 @@ def _due_from_remote(item: dict[str, Any]) -> str | None:
     return str(due_with_time)
 
 
+def _scheduled_from_remote(item: dict[str, Any]) -> str | None:
+    """Read current SP planned work fields, falling back to legacy plannedAt."""
+    if item.get("dueWithTime") is not None:
+        return _format_planned(item["dueWithTime"])
+    if item.get("dueDay"):
+        return str(item["dueDay"])[:10]
+    return _format_planned(item.get("plannedAt") or item.get("planned"))
+
+
 def _due_payload(due: str | None) -> dict[str, Any]:
-    """Build SP due fields from a TASKS.toml due value."""
+    """Build SP deadline fields from a TASKS.toml due value."""
     if not due:
-        return {"dueDay": None, "dueWithTime": None}
+        return {"deadlineDay": None, "deadlineWithTime": None}
     text = due.strip()
     if len(text) == 10 and text[4] == "-" and text[7] == "-":
-        return {"dueDay": text, "dueWithTime": None}
+        return {"deadlineDay": text, "deadlineWithTime": None}
     try:
         local = datetime.fromisoformat(text)
         if local.tzinfo is None:
             local = local.astimezone().replace(tzinfo=datetime.now().astimezone().tzinfo)
-        return {"dueDay": None, "dueWithTime": int(local.timestamp() * 1000)}
+        return {"deadlineDay": None, "deadlineWithTime": int(local.timestamp() * 1000)}
     except ValueError as exc:
         raise SuperProductivityError(f"invalid due date: {due}") from exc
 
@@ -874,7 +895,7 @@ def task_from_remote(item: dict[str, Any], *, forge_id: str | None = None) -> Ta
         title=str(item.get("title") or item.get("name") or "").strip(),
         section="done" if done else "next",
         due=_due_from_remote(item),
-        planned=_format_planned(item.get("plannedAt") or item.get("planned")),
+        planned=_scheduled_from_remote(item),
         notes=user_notes,
         external_id=task_id,
         external_backend=BACKEND,
@@ -982,16 +1003,22 @@ def remote_payload_from_snapshot(snapshot: dict[str, Any], *, task_id: str) -> d
         payload["timeSpent"] = recorded
     planned = _planned_to_ms(snapshot.get("planned"))
     if planned is not None:
-        payload["plannedAt"] = planned
+        planned_text = str(snapshot["planned"])
+        if len(planned_text) == 10:
+            payload["dueDay"] = planned_text
+            payload["dueWithTime"] = None
+        else:
+            payload["dueWithTime"] = planned
+            payload["dueDay"] = None
     due = snapshot.get("due")
     if due:
-        payload.update({key: value for key, value in _due_payload(due).items() if value is not None})
+        payload.update(_due_payload(due))
     return payload
 
 
 def clear_due_payload() -> dict[str, Any]:
-    """Return PATCH fields that clear both due representations."""
-    return {"dueDay": None, "dueWithTime": None}
+    """Clear actual deadlines without changing planned work."""
+    return {"deadlineDay": None, "deadlineWithTime": None}
 
 
 def defer_blocks_export(task: TaskRecord, *, today: date | None = None) -> bool:

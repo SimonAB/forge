@@ -55,7 +55,7 @@ public enum SuperProductivityFocus {
     }
 
     /// Prefer Forge's durable environment, installed from scripts/requirements.txt.
-    static func preferredPython(forgeDir: String) -> String {
-        ExecutablePathResolver.forgePython(in: forgeDir) ?? "/usr/bin/env"
+    static func preferredPython(forgeDir: String, home: String = NSHomeDirectory()) -> String {
+        ExecutablePathResolver.forgePython(in: forgeDir, home: home) ?? "/usr/bin/env"
     }
 }

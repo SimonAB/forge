@@ -24,7 +24,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
-FORGE_DIR = os.environ.get("FORGE_DIR", os.path.expanduser("~/Documents/Software/Forge"))
+FORGE_DIR = os.environ.get("FORGE_HOME") or os.environ.get("FORGE_DIR", str(Path(__file__).resolve().parent.parent))
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
@@ -627,6 +627,14 @@ def build_brief(
         overdue = [row for row in due_rows if (day := _parse_due_day(row.due)) and day < today]
         due_today = [row for row in due_rows if (day := _parse_due_day(row.due)) and day == today]
         upcoming_due = [row for row in due_rows if (day := _parse_due_day(row.due)) and day > today]
+
+        if index_status and index_status.get("backend") == "super-productivity":
+            scheduled = index_status.get("scheduled_tasks", [])
+            out.append(f"\nPlanned work (horizon {due_days} days; not deadlines)")
+            for item in scheduled[:show]:
+                out.append(f"- {item['planned'][:16]} {item['project_name']}: {item['title']}")
+            if not scheduled:
+                out.append("- None")
 
         out.append(f"\nDue tasks (horizon {due_days} days)")
         if index_err:

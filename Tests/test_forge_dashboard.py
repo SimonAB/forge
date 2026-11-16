@@ -28,7 +28,7 @@ class DashboardRenderTests(unittest.TestCase):
             store.list_inbox.return_value = [SpInboxItem("capture1", "Reply", "cli", None, None, [])]
             store.due_tasks.return_value = ([SpDueItem(
                 "task1", "Write", "Remote title", "project1", datetime.now().date().isoformat(), "next")],
-                {"projects": 1, "open_tasks": 2})
+                {"projects": 1, "open_tasks": 2, "scheduled_tasks": [{"task_id": "plan1", "title": "Prepare", "project_id": "project1", "project_name": "Remote title", "planned": datetime.now().date().isoformat()}]})
             with patch('forge_dashboard.data.resolve_forge_bin', return_value='forge'), \
                  patch('forge_dashboard.data.subprocess.check_output', return_value='{"projects":[{"name":"Demo","path":"/demo","column":"Write"}]}'), \
                  patch('forge_dashboard.data.subprocess.run', return_value=Mock(returncode=0, stdout='{}')), \
@@ -37,6 +37,8 @@ class DashboardRenderTests(unittest.TestCase):
             self.assertIsNone(snap.world_error)
             self.assertEqual(snap.world_inbox, 1)
             self.assertEqual(snap.due_today[0].column, "Write")
+            self.assertEqual(snap.scheduled_tasks[0]["task_id"], "plan1")
+            self.assertIn("Planned work", render("full", snap))
             self.assertEqual(snap.due_today[0].project_name, "Demo")
             self.assertFalse((root / '.forge/tasks.db').exists())
 

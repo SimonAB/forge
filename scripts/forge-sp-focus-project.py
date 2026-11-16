@@ -46,9 +46,8 @@ def websocket_module():
     except ImportError as exc:
         raise SystemExit(
             "websocket-client required. Example:\n"
-            "  python3 -m venv .venv && "
-            ".venv/bin/python -m pip install -r scripts/requirements.txt\n"
-            "  .venv/bin/python scripts/forge-sp-focus-project.py <id>"
+            "  bash scripts/setup-python.sh\n"
+            "  ~/.local/share/forge/venv/bin/python scripts/forge-sp-focus-project.py <id>"
         ) from exc
     return websocket
 
