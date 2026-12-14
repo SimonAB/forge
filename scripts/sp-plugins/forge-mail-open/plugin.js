@@ -1,30 +1,17 @@
 // Forge Mail Open — permanent Links & Files row + header button.
 //
-// Links & Files: FILE attachment titled "Open in Mail" (mail icon) pointing at
-// a static HTML trampoline under Forge `.forge/mail-open/` (same pattern as the
-// NERC superspreader example). Synced on boot and when mail-linked tasks change.
+// Links & Files: LINK attachment titled "Open in Mail" (mail icon) pointing at
+// mid:<Message-Id>. SP allowlists mid: and opens it via the OS (no browser).
+// On macOS, Forge Mid Open.app maps mid: → Apple Mail by Message-Id.
 //
-// Header button: opens Apple Mail by Message-Id via AppleScript (Mail message
-// object; no message:// Launch Services; no HTML). Prefer this for opening.
-// Clicking the Links & Files row may flash the default browser (SP opens FILE).
+// Header button: opens Apple Mail by Message-Id via AppleScript (no browser).
 
 const URI_COMMENT = /<!--\s*forge:uri:([^\s*]+?)\s*-->/i;
 const URI_BRACKET = /\[forge:uri:([^\]]+)\]/i;
 const BARE_MESSAGE = /(?:^|\n)\s*(message:[^\s]+)/i;
-const MAIL_HTML_COMMENT = /<!--\s*forge:mail-html:([^\s*]+?)\s*-->/i;
+const BARE_MID = /(?:^|\n)\s*(mid:[^\s)]+)/i;
+const MD_MID = /\[([^\]]*)\]\((mid:[^)\s]+)\)/i;
 const ATTACH_TITLE = 'Open in Mail';
-
-function forgeHomePath() {
-  // Prefer env; else the standard Forge dogfood home.
-  try {
-    if (typeof process !== 'undefined' && process.env && process.env.FORGE_HOME) {
-      return String(process.env.FORGE_HOME);
-    }
-  } catch (err) {
-    /* ignore */
-  }
-  return null;
-}
 
 function normalizeMailUri(uri) {
   const text = (uri || '').trim();
@@ -33,11 +20,20 @@ function normalizeMailUri(uri) {
   if (lower.startsWith('message:')) {
     return 'message://' + text.slice('message:'.length).replace(/^\/+/, '');
   }
+  if (lower.startsWith('mid:')) {
+    return messageUriFromMid(text);
+  }
   return text;
 }
 
 function messageIdFromUri(uri) {
-  let text = normalizeMailUri(uri).replace(/^message:\/*/i, '');
+  let text = String(uri || '').trim();
+  const lower = text.toLowerCase();
+  if (lower.startsWith('mid:')) {
+    text = text.slice(4).replace(/^\/+/, '');
+  } else if (lower.startsWith('message:')) {
+    text = text.slice(text.toLowerCase().indexOf('message:') + 8).replace(/^\/+/, '');
+  }
   try {
     text = decodeURIComponent(text);
   } catch (err) {
@@ -46,20 +42,39 @@ function messageIdFromUri(uri) {
   return text.replace(/^</, '').replace(/>$/, '').trim();
 }
 
+function messageUriFromMid(midUrl) {
+  const mid = messageIdFromUri(midUrl);
+  if (!mid) return '';
+  const encoded = encodeURIComponent(mid).replace(/%40/g, '@').replace(/%2B/gi, '+');
+  return 'message://%3c' + encoded + '%3e';
+}
+
+function midUri(mailUri) {
+  const mid = messageIdFromUri(mailUri);
+  if (!mid) return '';
+  // Keep common Message-Id characters readable; encode the rest.
+  const encoded = encodeURIComponent(mid)
+    .replace(/%40/g, '@')
+    .replace(/%2B/gi, '+')
+    .replace(/%2D/gi, '-')
+    .replace(/%2E/gi, '.')
+    .replace(/%5F/gi, '_');
+  return 'mid:' + encoded;
+}
+
 function parseMailUri(notes) {
   const text = notes || '';
   const uriComment = text.match(URI_COMMENT);
   if (uriComment) return normalizeMailUri(uriComment[1].trim());
   const uriBracket = text.match(URI_BRACKET);
   if (uriBracket) return normalizeMailUri(uriBracket[1].trim());
+  const mdMid = text.match(MD_MID);
+  if (mdMid) return normalizeMailUri(mdMid[2].trim());
+  const bareMid = text.match(BARE_MID);
+  if (bareMid) return normalizeMailUri(bareMid[1].trim());
   const bare = text.match(BARE_MESSAGE);
   if (bare) return normalizeMailUri(bare[1].trim());
   return null;
-}
-
-function parseMailHtmlPath(notes) {
-  const match = (notes || '').match(MAIL_HTML_COMMENT);
-  return match ? match[1].trim() : null;
 }
 
 function errorMessage(result) {
@@ -73,73 +88,17 @@ function errorMessage(result) {
   return err.message || String(err);
 }
 
-async function ensureTrampolineFile(mailUri, existingHtmlPath) {
-  if (typeof PluginAPI.executeNodeScript !== 'function') {
-    return { ok: false, reason: 'executeNodeScript unavailable' };
+function attachmentId(mid) {
+  let slug = 'mail';
+  try {
+    // Stable short id from Message-Id characters.
+    slug = String(mid || 'mail')
+      .replace(/[^A-Za-z0-9]/g, '')
+      .slice(0, 10);
+  } catch (err) {
+    /* ignore */
   }
-  const result = await PluginAPI.executeNodeScript({
-    script: `
-      const fs = require('fs');
-      const path = require('path');
-      const os = require('os');
-      const crypto = require('crypto');
-      const mailUri = args[0];
-      const existing = args[1];
-      const envHome = args[2];
-      if (typeof mailUri !== 'string' || !mailUri.toLowerCase().startsWith('message:')) {
-        throw new Error('refusing non-mail URI');
-      }
-      let forgeHome = envHome || path.join(os.homedir(), 'Documents', 'Software', 'Forge');
-      if (existing && typeof existing === 'string' && existing.includes('.forge')) {
-        const marker = path.sep + '.forge' + path.sep;
-        const idx = existing.indexOf(marker);
-        if (idx > 0) forgeHome = existing.slice(0, idx);
-      }
-      const digest = crypto.createHash('sha256').update(mailUri).digest('hex').slice(0, 16);
-      const dir = path.join(forgeHome, '.forge', 'mail-open');
-      fs.mkdirSync(dir, { recursive: true });
-      const htmlPath = path.join(dir, digest + '.html');
-      const sidecar = path.join(dir, digest + '.json');
-      fs.writeFileSync(sidecar, JSON.stringify({ uri: mailUri, digest }, null, 2) + '\\n');
-      const safe = mailUri
-        .replace(/&/g, '&amp;')
-        .replace(/"/g, '&quot;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-      const jsSafe = mailUri.replace(/\\\\/g, '\\\\\\\\').replace(/'/g, "\\\\'").replace(/\\n/g, '');
-      const body = [
-        '<!DOCTYPE html>',
-        '<html lang="en"><head>',
-        '<meta charset="utf-8">',
-        '<meta http-equiv="refresh" content="0;url=' + safe + '">',
-        '<title>Open in Mail</title>',
-        "<script>location.replace('" + jsSafe + "');</script>",
-        '</head><body>',
-        '<p><a href="' + safe + '">Open in Mail</a></p>',
-        '</body></html>',
-        '',
-      ].join('\\n');
-      if (!fs.existsSync(htmlPath) || fs.readFileSync(htmlPath, 'utf8') !== body) {
-        fs.writeFileSync(htmlPath, body);
-      }
-      return { path: htmlPath, digest };
-    `,
-    args: [normalizeMailUri(mailUri), existingHtmlPath || null, forgeHomePath()],
-    timeout: 15000,
-  });
-  if (result && result.success && result.result && result.result.path) {
-    return { ok: true, path: result.result.path, digest: result.result.digest };
-  }
-  // Some SP builds nest return under data
-  if (result && result.success && result.data && result.data.path) {
-    return { ok: true, path: result.data.path, digest: result.data.digest };
-  }
-  return { ok: false, reason: errorMessage(result) };
-}
-
-function attachmentId(digest) {
-  const slug = String(digest || 'mail').slice(0, 8);
-  return 'forgeMail' + slug;
+  return 'forgeMail' + (slug || 'mail');
 }
 
 function findOpenInMailAttachment(attachments) {
@@ -155,30 +114,32 @@ async function ensureMailAttachment(task) {
   if (!mailUri) {
     return { ok: false, reason: 'no mail uri' };
   }
-  const existingHtml = parseMailHtmlPath(task.notes || '');
-  const trampoline = await ensureTrampolineFile(mailUri, existingHtml);
-  if (!trampoline.ok) {
-    return trampoline;
+  const link = midUri(mailUri);
+  if (!link) {
+    return { ok: false, reason: 'empty Message-Id' };
   }
-  const htmlPath = trampoline.path;
-  const digest = trampoline.digest || 'mail';
+  const mid = messageIdFromUri(mailUri);
   const atts = Array.isArray(task.attachments) ? task.attachments.slice() : [];
   const current = findOpenInMailAttachment(atts);
-  if (current && String(current.path || '') === htmlPath) {
-    return { ok: true, skipped: true, path: htmlPath };
+  if (
+    current &&
+    current.type === 'LINK' &&
+    String(current.path || '') === link
+  ) {
+    return { ok: true, skipped: true, path: link };
   }
   const nextAtt = {
-    id: (current && current.id) || attachmentId(digest),
-    type: 'FILE',
+    id: (current && current.id) || attachmentId(mid),
+    type: 'LINK',
     title: ATTACH_TITLE,
-    path: htmlPath,
+    path: link,
     icon: 'mail_outline',
   };
   const without = atts.filter((a) => !(a && a.title === ATTACH_TITLE));
   without.push(nextAtt);
   try {
     await PluginAPI.updateTask(task.id, { attachments: without });
-    return { ok: true, updated: true, path: htmlPath };
+    return { ok: true, updated: true, path: link };
   } catch (err) {
     return {
       ok: false,
@@ -209,42 +170,45 @@ async function openMailByMessageId(mailUri) {
       if (typeof mid !== 'string' || !mid.includes('@')) {
         throw new Error('refusing invalid Message-Id');
       }
-      const script = [
-        'on run argv',
-        '  set mid to item 1 of argv',
-        '  tell application "Mail"',
-        '    set found to missing value',
-        '    set boxNames to {"Inbox", "INBOX", "Sent Messages", "Sent", "Archive"}',
-        '    repeat with acct in every account',
-        '      repeat with boxName in boxNames',
-        '        try',
-        '          set mb to mailbox boxName of acct',
-        '          set hits to (messages of mb whose message id is mid)',
-        '          if (count of hits) > 0 then',
-        '            set found to item 1 of hits',
-        '            exit repeat',
-        '          end if',
-        '        end try',
-        '      end repeat',
-        '      if found is not missing value then exit repeat',
-        '      try',
-        '        set mb to inbox of acct',
-        '        set hits to (messages of mb whose message id is mid)',
-        '        if (count of hits) > 0 then set found to item 1 of hits',
-        '      end try',
-        '      if found is not missing value then exit repeat',
-        '    end repeat',
-        '    if found is missing value then error "Mail message not found for Message-Id"',
-        '    open found',
-        '    activate',
-        '  end tell',
-        'end run',
-      ].join('\\n');
-      const out = execFileSync('/usr/bin/osascript', ['-e', script, '--', mid], {
-        timeout: 25000,
-        encoding: 'utf8',
-      });
-      return { opened: true, out: String(out || '').trim() };
+      // Prefer Launch Services message:// (no Automation TCC). Fall back to
+      // AppleScript only if open fails.
+      const encoded = encodeURIComponent(mid).replace(/%40/g, '@').replace(/%2B/gi, '+');
+      const messageURL = 'message://%3c' + encoded + '%3e';
+      try {
+        execFileSync('/usr/bin/open', [messageURL], { timeout: 10000, encoding: 'utf8' });
+        return { opened: true, via: 'open' };
+      } catch (openErr) {
+        const script = [
+          'on run argv',
+          '  set mid to item 1 of argv',
+          '  tell application "Mail"',
+          '    set found to missing value',
+          '    set boxNames to {"Inbox", "INBOX", "Sent Messages", "Sent", "Archive", "All Mail"}',
+          '    repeat with acct in every account',
+          '      repeat with boxName in boxNames',
+          '        try',
+          '          set mb to mailbox boxName of acct',
+          '          set hits to (messages of mb whose message id is mid)',
+          '          if (count of hits) > 0 then',
+          '            set found to item 1 of hits',
+          '            exit repeat',
+          '          end if',
+          '        end try',
+          '      end repeat',
+          '      if found is not missing value then exit repeat',
+          '    end repeat',
+          '    if found is missing value then error "Mail message not found for Message-Id"',
+          '    open found',
+          '    activate',
+          '  end tell',
+          'end run',
+        ].join('\\n');
+        const out = execFileSync('/usr/bin/osascript', ['-e', script, '--', mid], {
+          timeout: 25000,
+          encoding: 'utf8',
+        });
+        return { opened: true, via: 'osascript', out: String(out || '').trim() };
+      }
     `,
     args: [mid],
     timeout: 30000,
@@ -278,7 +242,6 @@ async function openSelectedMail() {
     return;
   }
 
-  // Keep / refresh the Links & Files row, then open Mail without using it.
   await ensureMailAttachment(task);
 
   const direct = await openMailByMessageId(mailUri);
@@ -376,7 +339,7 @@ function registerHooks() {
         .catch((err) => console.warn('forge-mail-open: currentTaskChange', err));
     });
   } catch (err) {
-    console.warn('forge-mail-open: registerHook currentTaskChange', err);
+    console.warn('forge-mail-open: registerHook currentChange', err);
   }
 }
 
@@ -387,7 +350,7 @@ function boot() {
     console.warn('forge-mail-open: initial sync', err),
   );
   console.log(
-    'forge-mail-open: Links & Files sync + header button (Message-Id open)',
+    'forge-mail-open: Links & Files mid: LINK + header button (Message-Id open)',
   );
 }
 

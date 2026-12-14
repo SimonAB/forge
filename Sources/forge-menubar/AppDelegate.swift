@@ -169,10 +169,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     @objc private func showAbout(_ sender: Any?) {
-        NSApp.orderFrontStandardAboutPanel(options: [
-            NSApplication.AboutPanelOptionKey.credits: NSAttributedString(string: "Local-first kanban project management with Finder tags. All data stays in your own folders."),
-            NSApplication.AboutPanelOptionKey(rawValue: "Copyright"): "© Forge",
-        ])
+        AppActivation.presentWindow {
+            NSApp.orderFrontStandardAboutPanel(options: [
+                NSApplication.AboutPanelOptionKey.credits: NSAttributedString(
+                    string: "Local-first kanban project management with Finder tags. All data stays in your own folders."
+                ),
+                NSApplication.AboutPanelOptionKey(rawValue: "Copyright"): "© Forge",
+            ])
+        }
     }
 
     @objc private func checkForUpdates(_ sender: Any?) {

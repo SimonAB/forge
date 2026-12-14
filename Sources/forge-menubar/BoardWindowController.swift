@@ -34,33 +34,33 @@ final class BoardWindowController: NSObject, NSWindowDelegate {
     }
 
     func showWindow() {
-        if let window = window {
-            window.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-            return
-        }
+        AppActivation.presentWindow {
+            if let window = self.window {
+                window.makeKeyAndOrderFront(nil)
+                return
+            }
 
-        let window = NSWindow(contentViewController: NSViewController())
-        window.title = "Forge — Board"
-        window.minSize = NSSize(width: 600, height: 300)
-        window.delegate = self
-        if let saved = UserDefaults.standard.string(forKey: Self.frameKey) {
-            let rect = NSRectFromString(saved)
-            if rect.width >= 600, rect.height >= 300 {
-                window.setFrame(rect, display: false)
+            let window = NSWindow(contentViewController: NSViewController())
+            window.title = "Forge — Board"
+            window.minSize = NSSize(width: 600, height: 300)
+            window.delegate = self
+            if let saved = UserDefaults.standard.string(forKey: Self.frameKey) {
+                let rect = NSRectFromString(saved)
+                if rect.width >= 600, rect.height >= 300 {
+                    window.setFrame(rect, display: false)
+                } else {
+                    window.setContentSize(NSSize(width: 900, height: 500))
+                    window.center()
+                }
             } else {
                 window.setContentSize(NSSize(width: 900, height: 500))
                 window.center()
             }
-        } else {
-            window.setContentSize(NSSize(width: 900, height: 500))
-            window.center()
-        }
 
-        installRootView(in: window)
-        self.window = window
-        window.makeKeyAndOrderFront(nil as Any?)
-        NSApp.activate(ignoringOtherApps: true)
+            self.installRootView(in: window)
+            self.window = window
+            window.makeKeyAndOrderFront(nil as Any?)
+        }
     }
 
     /// Refreshes the board's project list (e.g. after a sync so new tags/columns appear).
@@ -291,6 +291,7 @@ final class BoardWindowController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         saveWindowFrame()
         window = nil
+        AppActivation.demoteIfNoWindows()
     }
 
     /// Opens a file with the user's default editor preference (EditorPreferences). Used for project files on cards.

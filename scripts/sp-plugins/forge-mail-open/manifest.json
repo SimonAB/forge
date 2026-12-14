@@ -1,10 +1,10 @@
 {
   "id": "forge-mail-open",
   "name": "Forge Mail Open",
-  "version": "2.0.0",
+  "version": "2.1.1",
   "manifestVersion": 1,
   "minSupVersion": "18.0.0",
-  "description": "Permanent Links & Files \u201cOpen in Mail\u201d row on mail-linked tasks, plus header button that opens Apple Mail by Message-Id (Node).",
+  "description": "Permanent Links & Files \u201cOpen in Mail\u201d icon on mail-linked tasks (mid: LINK, no browser), plus header button that opens Apple Mail by Message-Id (Node).",
   "author": "Forge",
   "icon": "icon.svg",
   "permissions": [

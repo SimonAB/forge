@@ -155,7 +155,7 @@ Inbox** (see [superproductivity.md](superproductivity.md)). Otherwise capture
 uses the legacy Forge inbox (`.forge/tasks.db`).
 
 - **Menubar:** **Capture…** (default ⌃⌘Space), or File → Capture…
-- **Services (macOS, shipped in Forge.app):** **Capture to Forge Inbox** — context-aware: Finder files, Mail selection (`message://`), browser tab URL (Safari/Chrome family), or selected text. Selected text becomes a **note** when a richer primary exists. **Capture Mail Message to Forge** is the same engine with Mail preference (for existing shortcuts).
+- **Services (macOS, shipped in Forge.app):** **Capture to Forge Inbox** — context-aware: Finder files, Mail selection (`message://`), browser tab URL (Safari/Chrome family), or selected text. Selected text becomes a **note** when a richer primary exists. **Capture Mail Message to Forge** is the same engine with Mail preference (bind a shortcut in **System Settings → Keyboard → Shortcuts → Services**). When SP is primary, a successful Service capture focuses **Super Productivity → Inbox** without flashing Forge (Forge runs as a menubar agent / `.accessory` unless Board or Preferences is open).
 - **CLI (macOS + Linux):** `forge capture "…"`, or context capture via
   `python3 scripts/forge-capture.py service --prefer auto|mail|file|browser|text`
   (Linux: files / text / URI; no Mail or browser frontmost detection).

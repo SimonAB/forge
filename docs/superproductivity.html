@@ -249,16 +249,18 @@ scheme ("Link blocked: unsafe URL scheme"), so Mail captures store:</p>
 <ul>
 <li><code>&lt;!-- forge:uri:message://… --&gt;</code> for the <strong>Forge Mail Open</strong> plugin and
   <code>forge tasks open</code></li>
-<li>a sidecar HTML trampoline under <code>.forge/mail-open/</code> (written by capture and
-  by the plugin); the standing plugin also keeps a permanent Links &amp; Files
-  <strong>Open in Mail</strong> FILE attachment pointing at that HTML</li>
+<li>a clickable note hyperlink <code>[Open in Mail](mid:&lt;Message-Id&gt;)</code> — SP
+  allowlists <code>mid:</code> and opens it via the OS (<strong>no browser</strong>). On macOS run
+  <code>bash scripts/install-mid-handler.sh</code> once so <strong>Forge Mid Open</strong> maps
+  <code>mid:</code> → Apple Mail by Message-Id</li>
+<li>the <strong>Forge Mail Open</strong> plugin adds a Links &amp; Files <strong>Open in Mail</strong> icon
+  (<code>mail_outline</code>, <code>mid:</code> LINK) on mail-linked tasks — same clickable image
+  pattern as on other Macs; header button also opens Mail by Message-Id</li>
 </ul>
-<p>Install <strong><code>forge-mail-open.zip</code></strong> (v2+) on <strong>macOS only</strong>. Allow <strong>Node
+<p>Install <strong><code>forge-mail-open.zip</code></strong> (v2.1+) on <strong>macOS only</strong>. Allow <strong>Node
 execution</strong> when SP prompts. On boot / task change it syncs the Links &amp; Files
-row; the header button <strong>Open in Mail</strong> opens the Mail <strong>message object</strong> by
-Message-Id (no browser flash). Clicking the Links &amp; Files FILE may flash the
-default browser. Linux / Omarchy: omit until a local mail client and open path
-are defined.</p>
+icon; prefer that icon or the header button. Linux / Omarchy: omit the mid
+handler until a local mail client and open path are defined.</p>
 <pre><code class="language-sh">python3 scripts/sp-plugins/build_forge_mail_open.py
 # Upload scripts/sp-plugins/forge-mail-open.zip in SP → Settings → Plugins
 </code></pre>
@@ -268,12 +270,26 @@ are defined.</p>
 context: Finder files → Mail selection (<code>message://</code>) → browser tab URL
 (Safari / Chrome family) → selected text. Selected text is stored as a <strong>note</strong>
 when a richer primary exists. <strong>Capture Mail Message to Forge</strong> is the same
-engine with <code>--prefer mail</code> (for old shortcuts).</p>
+engine with <code>--prefer mail</code> (assign a keyboard shortcut under <strong>System Settings
+→ Keyboard → Shortcuts → Services</strong>).</p>
+<p>When <code>superproductivity.enabled</code> is true, Service capture writes to the <strong>SP
+Inbox</strong>, then reveals Super Productivity on that inbox (CDP focus + activate).
+Forge stays a menubar agent for the gesture — no Dock flash.</p>
 <p>Portable CLI (works on Linux without Mail/browser frontmost detection):</p>
 <pre><code class="language-sh">python3 scripts/forge-capture.py service --prefer auto --file ~/doc.pdf
 python3 scripts/forge-capture.py service --prefer auto --text &quot;https://example.com&quot;
 </code></pre>
 <p>See <a href="app.html">app.md</a> and <a href="omarchy.md">omarchy.md</a>.</p>
+<h3 id="macos-open-mail-tasks-without-a-browser">macOS: open mail tasks without a browser</h3>
+<ol>
+<li>Once per Mac: <code>bash scripts/install-mid-handler.sh</code> (installs <strong>Forge Mid
+   Open.app</strong>, which maps SP-allowlisted <code>mid:</code> links to <code>open message://…</code>).</li>
+<li>Upload <strong><code>scripts/sp-plugins/forge-mail-open.zip</code></strong> (v2.1+) in SP → Settings
+   → Plugins; allow <strong>Node execution</strong>. The plugin syncs a Links &amp; Files
+   <strong>Open in Mail</strong> icon (<code>mid:</code> LINK) and a header button.</li>
+<li>Prefer the Links &amp; Files icon or header button; note markdown
+   <code>[Open in Mail](mid:…)</code> uses the same handler.</li>
+</ol>
 <h3 id="omnifocus-super-productivity-one-shot">OmniFocus → Super Productivity (one-shot)</h3>
 <p>Pending OmniFocus tasks can be copied into SP with:</p>
 <pre><code class="language-sh">python3 scripts/of-to-sp.py --write-plugin   # dry-run + of-bulk-projects.zip

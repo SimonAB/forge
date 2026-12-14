@@ -20,6 +20,7 @@ from forge_tasks_world.capture import (  # noqa: E402
 )
 from forge_tasks_world.context_capture import resolve_captures  # noqa: E402
 from forge_tasks_world.superproductivity import (  # noqa: E402
+    INBOX_PROJECT_ID,
     SpTaskStore,
     SuperProductivityError,
     config_from_file,
@@ -268,11 +269,39 @@ def cmd_open(args: argparse.Namespace) -> int:
     return result.returncode
 
 
+def reveal_superproductivity_inbox(forge_home: Path) -> None:
+    """Show Super Productivity Inbox after capture (best-effort).
+
+    macOS Services activate Forge.app as the provider when the Service returns,
+    so we detach a helper that repeatedly brings SP forward for a few seconds
+    (and hides Forge) after focusing Inbox via CDP.
+    """
+    if sys.platform != "darwin":
+        return
+    focus_script = Path(__file__).resolve().parent / "forge-sp-focus-project.py"
+    python = sys.executable
+    # Detached helper: survive Service teardown; beat Forge's post-Service focus.
+    # Forge stays LSUIElement/accessory; just focus SP Inbox (no Forge hide thrash).
+    helper = f"""
+sleep 0.25
+"{python}" "{focus_script}" "{INBOX_PROJECT_ID}" >/dev/null 2>&1 || true
+open -a "Super Productivity" >/dev/null 2>&1 || true
+osascript >/dev/null 2>&1 <<'OSA' || true
+tell application "Super Productivity" to activate
+OSA
+"""
+    subprocess.Popen(
+        ["/bin/bash", "-c", helper],
+        start_new_session=True,
+        cwd=str(forge_home),
+    )
+
+
 def cmd_service(args: argparse.Namespace) -> int:
     """Capture from a macOS Service or portable ``--context`` CLI."""
     forge_home = Path(args.forge_home).expanduser()
     try:
-        store, _backend = open_store(forge_home)
+        store, backend = open_store(forge_home)
     except SuperProductivityError as exc:
         print(str(exc), file=sys.stderr)
         return 1
@@ -312,8 +341,10 @@ def cmd_service(args: argparse.Namespace) -> int:
     if not captured:
         print("Nothing to capture.", file=sys.stderr)
         return 1
+    if backend == "super-productivity":
+        reveal_superproductivity_inbox(forge_home)
     if args.json:
-        print(json.dumps({"captured": captured}, indent=2))
+        print(json.dumps({"captured": captured, "backend": backend}, indent=2))
     else:
         for item in captured:
             strategy = item.get("strategy")

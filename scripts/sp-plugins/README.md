@@ -8,22 +8,18 @@ plugin uses `PluginAPI.updateTask` for that. See
 
 ## forge-mail-open (standing)
 
-**macOS only** for now. Opening uses Apple Mail via `osascript` (Message-Id);
-the Links & Files trampoline uses `message://`. On Linux / Omarchy, skip this
-plugin until a mail client and open path exist; then extend with a platform
-branch rather than installing this zip as-is.
+**macOS only** for now. Opening uses Apple Mail via `osascript` (Message-Id)
+and/or a `mid:` LINK handled by **Forge Mid Open.app**. On Linux / Omarchy,
+skip this plugin until a mail client and open path exist.
 
-Permanent **Links & Files** row plus a header button for Mail-linked tasks.
+Permanent **Links & Files** icon plus a header button for Mail-linked tasks.
 
 1. **Links & Files** — on boot and when a mail-linked task is selected/updated,
-   ensures a FILE attachment titled **Open in Mail** (`mail_outline` icon)
-   pointing at a trampoline under Forge `.forge/mail-open/*.html` (same pattern
-   as the NERC superspreader example). Local REST cannot write attachments; the
-   plugin uses `PluginAPI.updateTask`.
-2. **Header button** — preferred open path: decodes
-   `<!-- forge:uri:message://… -->` to a Message-Id and opens the Mail
-   **message object** via AppleScript (no `message://` Launch Services). Clicking
-   the Links & Files row may flash the default browser (SP opens FILE natively).
+   ensures a **LINK** attachment titled **Open in Mail** (`mail_outline` icon)
+   with path `mid:<Message-Id>`. SP allowlists `mid:` (no browser). Install
+   `bash scripts/install-mid-handler.sh` once so macOS routes `mid:` to Mail.
+2. **Header button** — decodes `<!-- forge:uri:message://… -->` to a Message-Id
+   and opens the Mail **message object** via AppleScript (no browser).
 
 Requires **Node execution** consent (SP prompt on first use / re-upload).
 
@@ -31,6 +27,7 @@ Requires **Node execution** consent (SP prompt on first use / re-upload).
 python3 scripts/sp-plugins/build_forge_mail_open.py
 # Upload scripts/sp-plugins/forge-mail-open.zip → Settings → Plugins → enable
 # Allow Node when prompted (re-upload re-asks consent)
+bash scripts/install-mid-handler.sh   # once per Mac
 ```
 
 Capture must write `<!-- forge:uri:message://… -->` (Forge does this when SP is
@@ -40,7 +37,7 @@ to populate missing Links & Files rows.
 | File | Role |
 |------|------|
 | `forge-mail-open/` | Plugin sources |
-| `forge-mail-open.zip` | Upload this (v2+) |
+| `forge-mail-open.zip` | Upload this (v2.1+) |
 | `build_forge_mail_open.py` | Rebuild zip |
 
 ## forge-bulk-projects (one-shot)

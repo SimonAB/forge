@@ -1,7 +1,8 @@
 import AppKit
 
 let app = NSApplication.shared
-app.setActivationPolicy(.regular)
+// Menubar agent: Services must not flash Forge into the foreground.
+app.setActivationPolicy(.accessory)
 
 let delegate = AppDelegate()
 app.delegate = delegate

@@ -6,6 +6,12 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Unreleased
 
+- **Mail → Super Productivity capture** — Service capture writes to the SP Inbox
+  and reveals that inbox; Forge runs as a menubar agent (`.accessory`) so the
+  gesture does not flash Forge. Mail notes use SP-allowlisted `mid:` links;
+  `scripts/install-mid-handler.sh` installs **Forge Mid Open** (`open
+  message://…`, no Automation TCC). **forge-mail-open** plugin v2.1+ syncs a
+  Links & Files **Open in Mail** icon (`mid:` LINK) plus header button.
 - **Portable kanban** — schema-2 sidecars use stable IDs; preserve metadata when
   native tags are absent, reject conflicting/invalid state, and save portable
   changes before painting local tags.

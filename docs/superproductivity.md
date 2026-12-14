@@ -158,16 +158,18 @@ scheme ("Link blocked: unsafe URL scheme"), so Mail captures store:
 
 - `<!-- forge:uri:message://… -->` for the **Forge Mail Open** plugin and
   `forge tasks open`
-- a sidecar HTML trampoline under `.forge/mail-open/` (written by capture and
-  by the plugin); the standing plugin also keeps a permanent Links & Files
-  **Open in Mail** FILE attachment pointing at that HTML
+- a clickable note hyperlink `[Open in Mail](mid:<Message-Id>)` — SP
+  allowlists `mid:` and opens it via the OS (**no browser**). On macOS run
+  `bash scripts/install-mid-handler.sh` once so **Forge Mid Open** maps
+  `mid:` → Apple Mail by Message-Id
+- the **Forge Mail Open** plugin adds a Links & Files **Open in Mail** icon
+  (`mail_outline`, `mid:` LINK) on mail-linked tasks — same clickable image
+  pattern as on other Macs; header button also opens Mail by Message-Id
 
-Install **`forge-mail-open.zip`** (v2+) on **macOS only**. Allow **Node
+Install **`forge-mail-open.zip`** (v2.1+) on **macOS only**. Allow **Node
 execution** when SP prompts. On boot / task change it syncs the Links & Files
-row; the header button **Open in Mail** opens the Mail **message object** by
-Message-Id (no browser flash). Clicking the Links & Files FILE may flash the
-default browser. Linux / Omarchy: omit until a local mail client and open path
-are defined.
+icon; prefer that icon or the header button. Linux / Omarchy: omit the mid
+handler until a local mail client and open path are defined.
 
 ```sh
 python3 scripts/sp-plugins/build_forge_mail_open.py
@@ -181,7 +183,12 @@ Forge.app ships a macOS Service **Capture to Forge Inbox** that resolves by
 context: Finder files → Mail selection (`message://`) → browser tab URL
 (Safari / Chrome family) → selected text. Selected text is stored as a **note**
 when a richer primary exists. **Capture Mail Message to Forge** is the same
-engine with `--prefer mail` (for old shortcuts).
+engine with `--prefer mail` (assign a keyboard shortcut under **System Settings
+→ Keyboard → Shortcuts → Services**).
+
+When `superproductivity.enabled` is true, Service capture writes to the **SP
+Inbox**, then reveals Super Productivity on that inbox (CDP focus + activate).
+Forge stays a menubar agent for the gesture — no Dock flash.
 
 Portable CLI (works on Linux without Mail/browser frontmost detection):
 
@@ -191,6 +198,16 @@ python3 scripts/forge-capture.py service --prefer auto --text "https://example.c
 ```
 
 See [app.md](app.md) and [omarchy.md](omarchy.md).
+
+### macOS: open mail tasks without a browser
+
+1. Once per Mac: `bash scripts/install-mid-handler.sh` (installs **Forge Mid
+   Open.app**, which maps SP-allowlisted `mid:` links to `open message://…`).
+2. Upload **`scripts/sp-plugins/forge-mail-open.zip`** (v2.1+) in SP → Settings
+   → Plugins; allow **Node execution**. The plugin syncs a Links & Files
+   **Open in Mail** icon (`mid:` LINK) and a header button.
+3. Prefer the Links & Files icon or header button; note markdown
+   `[Open in Mail](mid:…)` uses the same handler.
 
 ### OmniFocus → Super Productivity (one-shot)
 

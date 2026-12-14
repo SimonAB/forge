@@ -27,6 +27,8 @@ final class CaptureServiceProvider: NSObject {
     }
 
     func runService(prefer: String = "auto", pboard: NSPasteboard) -> String {
+        // Stay invisible: macOS activates the Service provider; drop back to agent.
+        AppActivation.hideForQuietService()
         guard let forgeDir = Self.resolveForgeDir() else {
             return "No Forge config loaded."
         }
@@ -34,6 +36,8 @@ final class CaptureServiceProvider: NSObject {
         do {
             let output = try CaptureScriptRunner.run(forgeDir: forgeDir, arguments: args)
             Self.notify(output)
+            // Hand off to Super Productivity Inbox (Forge stays accessory / hidden).
+            Self.revealSuperProductivityInbox(forgeDir: forgeDir)
             return output
         } catch {
             return error.localizedDescription
@@ -77,14 +81,39 @@ final class CaptureServiceProvider: NSObject {
             count = output.split(separator: "\n").filter { $0.hasPrefix("Captured ") }.count
         }
         let content = UNMutableNotificationContent()
-        content.title = "Forge inbox"
-        content.body = count == 1 ? "Captured 1 item." : "Captured \(max(count, 1)) item(s)."
+        content.title = "Super Productivity"
+        content.body = count == 1
+            ? "Captured 1 item to Inbox."
+            : "Captured \(max(count, 1)) items to Inbox."
         let request = UNNotificationRequest(
             identifier: "forge.capture.\(UUID().uuidString)",
             content: content,
             trigger: nil
         )
         UNUserNotificationCenter.current().add(request)
+    }
+
+    /// After a Service capture, focus SP Inbox so the user sees the new task.
+    private static func revealSuperProductivityInbox(forgeDir: String) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            // Brief delay: macOS keeps Forge frontmost until the Service returns.
+            Thread.sleep(forTimeInterval: 0.5)
+            _ = SuperProductivityFocus.focusProject(
+                projectId: "INBOX_PROJECT",
+                forgeDir: forgeDir
+            )
+            DispatchQueue.main.async {
+                let config = NSWorkspace.OpenConfiguration()
+                config.activates = true
+                if let url = NSWorkspace.shared.urlForApplication(
+                    withBundleIdentifier: "com.super-productivity.app"
+                ) {
+                    NSWorkspace.shared.openApplication(at: url, configuration: config)
+                } else {
+                    NSWorkspace.shared.launchApplication("Super Productivity")
+                }
+            }
+        }
     }
 
     private static func resolveForgeDir() -> String? {

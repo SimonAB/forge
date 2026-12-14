@@ -84,7 +84,7 @@ def new_task_id() -> str:
 def infer_link_kind(uri: str) -> str:
     """Guess link kind from a URI."""
     text = uri.strip()
-    if _MESSAGE_URI.match(text):
+    if _MESSAGE_URI.match(text) or text.lower().startswith("mid:"):
         return "mail"
     if _FILE_URI.match(text):
         return "file"
@@ -159,10 +159,41 @@ def message_uri(message_id: str) -> str:
     return f"message://%3c{encoded_mid}%3e"
 
 
-def normalize_mail_uri(uri: str) -> str:
-    """Normalise OmniFocus ``message:…`` forms to ``message://…`` for Mail."""
+def message_id_from_uri(uri: str) -> str:
+    """Return the bare Message-Id from a ``message:`` / ``mid:`` URI."""
     text = (uri or "").strip()
     lower = text.lower()
+    if lower.startswith("mid:"):
+        text = text[4:].lstrip("/")
+    elif lower.startswith("message:"):
+        text = text[len("message:") :].lstrip("/")
+    try:
+        text = unquote(text)
+    except Exception:
+        pass
+    return text.strip().strip("<>").strip()
+
+
+def mid_uri(mail_uri: str) -> str:
+    """Build an RFC 2392 ``mid:`` link for Super Productivity note clicks.
+
+    SP allowlists ``mid:`` and opens it via ``shell.openExternal`` (no browser).
+    Apple Mail does not register ``mid:``, so a small Forge handler app converts
+    it to an AppleScript Message-Id open.
+    """
+    mid = message_id_from_uri(mail_uri)
+    if not mid:
+        return ""
+    encoded = quote(mid, safe="@.+-_=")
+    return f"mid:{encoded}"
+
+
+def normalize_mail_uri(uri: str) -> str:
+    """Normalise OmniFocus ``message:…`` / ``mid:…`` forms to ``message://…``."""
+    text = (uri or "").strip()
+    lower = text.lower()
+    if lower.startswith("mid:"):
+        return message_uri(message_id_from_uri(text))
     if lower.startswith("message://"):
         return text
     if lower.startswith("message:"):
@@ -315,22 +346,42 @@ def format_sp_note_attachment(
 ) -> list[str]:
     """Return SP note lines for an attachment that Super Productivity can use.
 
-    Mail URIs are **not** written as clickable ``file://`` / ``message://`` links
-    (SP blocks ``message://``; ``.html`` trampolines open in the default browser).
-    Notes store only ``<!-- forge:uri:message://… -->`` for the Forge Mail Open
-    plugin and ``forge tasks open``. An HTML sidecar may still be written under
-    ``.forge/mail-open/`` for tooling, but its path is never put in SP notes.
+    Mail cannot use a raw ``message://`` hyperlink — SP blocks that scheme.
+    Instead notes store:
+
+    - ``<!-- forge:uri:message://… -->`` for the Forge Mail Open plugin and
+      ``forge tasks open``
+    - a clickable ``[Open in Mail](mid:<Message-Id>)`` link — SP allowlists
+      ``mid:`` and opens it via the OS (no browser). On macOS, install the
+      Forge Mid Open handler so Apple Mail receives the Message-Id.
+
+    An HTML sidecar under ``.forge/mail-open/`` remains for tooling / the plugin
+    FILE attachment; its ``file://`` path is never put in SP notes.
     """
     clean = (uri or "").strip()
     if not clean:
         return []
     inferred = kind or infer_link_kind(clean)
-    is_mail = inferred == "mail" or clean.lower().startswith("message:")
+    is_mail = (
+        inferred == "mail"
+        or clean.lower().startswith("message:")
+        or clean.lower().startswith("mid:")
+    )
     if is_mail:
         mail = normalize_mail_uri(clean)
+        lines = [format_sp_uri_marker(mail)]
+        mid_link = mid_uri(mail)
+        if mid_link:
+            lines.append(
+                format_sp_note_link(
+                    mid_link,
+                    kind="url",
+                    label=label or "Open in Mail",
+                )
+            )
         if forge_home is not None:
             ensure_mail_open_html(forge_home, mail)
-        return [format_sp_uri_marker(mail)]
+        return lines
     return [format_sp_note_link(clean, kind=inferred, label=label)]
 
 

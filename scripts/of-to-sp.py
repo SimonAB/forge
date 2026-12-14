@@ -102,7 +102,7 @@ def build_user_notes(
     *,
     forge_home: Path | None = None,
 ) -> str | None:
-    """Build user-visible notes (mail links as SP-safe ``file://`` trampolines)."""
+    """Build user-visible notes (mail links as SP-safe loopback hyperlinks)."""
     note = (task.get("note") or "").strip()
     parts: list[str] = ["[forge:source:omnifocus]"]
     message = parse_message_link(note) if note else None

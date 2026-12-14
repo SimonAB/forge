@@ -25,6 +25,7 @@ final class PreferencesWindowController: NSWindowController {
         window.setContentSize(Self.defaultContentSize)
         window.center()
         super.init(window: window)
+        window.delegate = self
 
         loadConfig()
 
@@ -318,9 +319,16 @@ final class PreferencesWindowController: NSWindowController {
     }
 
     func showWindow() {
-        window?.center()
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        AppActivation.presentWindow {
+            self.window?.center()
+            self.window?.makeKeyAndOrderFront(nil)
+        }
+    }
+}
+
+extension PreferencesWindowController: NSWindowDelegate {
+    func windowWillClose(_ notification: Notification) {
+        AppActivation.demoteIfNoWindows()
     }
 }
 

@@ -50,19 +50,23 @@ class CaptureTests(unittest.TestCase):
             "message://%3cold%3e",
         )
 
-    def test_sp_mail_notes_are_uri_marker_only(self) -> None:
+    def test_sp_mail_notes_include_clickable_mid_link(self) -> None:
         mail = message_uri("id@example.com")
         with tempfile.TemporaryDirectory() as tmp:
             forge_home = Path(tmp)
             lines = format_sp_note_attachment(mail, kind="mail", forge_home=forge_home)
-            self.assertEqual(lines, [f"<!-- forge:uri:{mail} -->"])
-            self.assertEqual(extract_uri_from_notes("\n".join(lines)), mail)
+            joined = "\n".join(lines)
+            self.assertEqual(lines[0], f"<!-- forge:uri:{mail} -->")
+            self.assertEqual(lines[1], "[Open in Mail](mid:id@example.com)")
+            self.assertEqual(extract_uri_from_notes(joined), mail)
             # Sidecar HTML may exist for tooling, but must not appear in notes.
             htmls = list((forge_home / ".forge" / "mail-open").glob("*.html"))
             self.assertEqual(len(htmls), 1)
             self.assertIn(mail, htmls[0].read_text(encoding="utf-8"))
-            self.assertNotIn("forge:mail-html", "\n".join(lines))
-            self.assertNotIn(".html", "\n".join(lines))
+            self.assertNotIn("forge:mail-html", joined)
+            self.assertNotIn(".html)", joined)
+            self.assertNotIn("http://127.0.0.1", joined)
+            self.assertNotIn("message://", lines[1])
 
     def test_capture_assign_complete(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
