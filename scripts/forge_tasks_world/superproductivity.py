@@ -12,6 +12,7 @@ import fcntl
 import json
 import os
 import re
+import shutil
 import subprocess
 import urllib.error
 import urllib.parse
@@ -38,13 +39,46 @@ class SuperProductivityError(RuntimeError):
     """A safe, user-facing Super Productivity integration failure."""
 
 
-def _redact(value: str) -> str:
+def _redact(value: str, *secrets: str | None) -> str:
     """Remove credentials from an error message."""
-    token = os.environ.get("FORGE_SP_TOKEN", "")
     redacted = value
-    if token:
+    candidates: list[str] = []
+    env_token = os.environ.get("FORGE_SP_TOKEN", "")
+    if env_token:
+        candidates.append(env_token)
+    for secret in secrets:
+        if secret:
+            candidates.append(secret)
+    for token in candidates:
         redacted = redacted.replace(token, "[redacted]")
     return redacted
+
+
+def _quote_path_segment(value: str) -> str:
+    """Percent-encode a URL path parameter, including slashes."""
+    return urllib.parse.quote(str(value), safe="")
+
+
+def _validate_stash_task_id(task_id: str, inbox_dir: Path) -> Path:
+    """Validate a task id and return its resolved stash directory under ``inbox_dir``."""
+    clean = str(task_id or "").strip()
+    if (
+        not clean
+        or clean in {".", ".."}
+        or "/" in clean
+        or "\\" in clean
+        or "\x00" in clean
+    ):
+        raise ValueError(f"invalid task id for stash directory: {task_id!r}")
+    base = inbox_dir.resolve()
+    target_dir = (base / clean).resolve()
+    try:
+        target_dir.relative_to(base)
+    except ValueError as exc:
+        raise ValueError(f"task id escapes inbox directory: {task_id!r}") from exc
+    if target_dir == base:
+        raise ValueError(f"invalid task id for stash directory: {task_id!r}")
+    return target_dir
 
 
 def keychain_token(*, prompt: bool = False) -> str | None:
@@ -123,8 +157,10 @@ def keychain_token(*, prompt: bool = False) -> str | None:
         pass
 
     token_path.parent.mkdir(parents=True, exist_ok=True)
-    token_path.write_text(token + "\n", encoding="utf-8")
-    token_path.chmod(0o600)
+    fd = os.open(token_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(token + "\n")
+    os.chmod(token_path, 0o600)
     return token
 
 
@@ -390,16 +426,16 @@ class SuperProductivityClient:
                 raw = response.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
             body = exc.read().decode("utf-8", errors="replace")
-            raise SuperProductivityError(_redact(_http_error_message(exc.code, body))) from exc
+            raise SuperProductivityError(_redact(_http_error_message(exc.code, body), self.token)) from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            raise SuperProductivityError(_redact(str(exc))) from exc
+            raise SuperProductivityError(_redact(str(exc), self.token)) from exc
         if not raw:
             return None
         try:
             decoded = json.loads(raw)
         except json.JSONDecodeError as exc:
             raise SuperProductivityError("Super Productivity returned malformed JSON") from exc
-        return _unwrap_envelope(decoded)
+        return _unwrap_envelope(decoded, token=self.token)
 
     def health(self) -> Any:
         """Return the unauthenticated health probe."""
@@ -431,11 +467,11 @@ class SuperProductivityClient:
 
     def update_task(self, task_id: str, payload: dict[str, Any]) -> Any:
         """Update a task using PATCH."""
-        return self.request("PATCH", f"/tasks/{task_id}", payload)
+        return self.request("PATCH", f"/tasks/{_quote_path_segment(task_id)}", payload)
 
     def start_task(self, task_id: str) -> Any:
         """Start one task."""
-        return self.request("POST", f"/tasks/{task_id}/start")
+        return self.request("POST", f"/tasks/{_quote_path_segment(task_id)}/start")
 
     def stop_task(self) -> Any:
         """Stop the currently running task."""
@@ -447,7 +483,7 @@ class SuperProductivityClient:
 
     def delete_task(self, task_id: str) -> Any:
         """Delete a task only when an explicit caller requests it."""
-        return self.request("DELETE", f"/tasks/{task_id}")
+        return self.request("DELETE", f"/tasks/{_quote_path_segment(task_id)}")
 
 
 def open_client(forge_home: Path, *, prompt_token: bool = False) -> SuperProductivityClient:
@@ -653,7 +689,7 @@ class SpTaskStore:
 
     def get_open_link(self, task_id: str) -> str | None:
         """Return the first URI embedded in the task notes, if any."""
-        task = self.client.request("GET", f"/tasks/{task_id}")
+        task = self.client.request("GET", f"/tasks/{_quote_path_segment(task_id)}")
         if not isinstance(task, dict):
             return None
         return _first_uri_from_notes(str(task.get("notes") or "") or None)
@@ -726,10 +762,10 @@ class SpTaskStore:
 
     def _stash_file(self, task_id: str, source: Path) -> Path:
         """Copy a file into ``.forge/inbox/<id>/`` for durable local capture."""
-        target_dir = self.inbox_dir / task_id
+        target_dir = _validate_stash_task_id(task_id, self.inbox_dir)
         target_dir.mkdir(parents=True, exist_ok=True)
         target = target_dir / source.name
-        target.write_bytes(source.read_bytes())
+        shutil.copy2(source, target)
         return target
 
 
@@ -740,13 +776,13 @@ class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _unwrap_envelope(decoded: Any) -> Any:
+def _unwrap_envelope(decoded: Any, *, token: str | None = None) -> Any:
     """Accept either a bare payload or the official ``{ok, data}`` envelope."""
     if isinstance(decoded, dict) and "ok" in decoded:
         if not decoded.get("ok"):
             error = decoded.get("error") or {}
             message = error.get("message") if isinstance(error, dict) else str(error)
-            raise SuperProductivityError(_redact(message or "Super Productivity request failed"))
+            raise SuperProductivityError(_redact(message or "Super Productivity request failed", token))
         return decoded.get("data")
     return decoded
 

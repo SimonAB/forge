@@ -38,11 +38,21 @@ dist-app/
 
 # Task files and caches (workspace-specific, may contain private data)
 tasks/
+TASKS.toml
 .cache/
 .forge/world.db
 .forge/tasks.db
 .forge/inbox/
 .forge/reminders-capture-receipts.*
+
+# Generated Super Productivity backups and one-shot personal project plugins
+scripts/sp-plugins/*-import*.json
+scripts/sp-plugins/forge-bulk-projects/
+scripts/sp-plugins/forge-bulk-projects.zip
+scripts/sp-plugins/forge-finder-projects/
+scripts/sp-plugins/forge-finder-projects.zip
+scripts/sp-plugins/of-bulk-projects/
+scripts/sp-plugins/of-bulk-projects.zip
 
 # Local configuration (contains machine- and person-specific paths/projects)
 config.yaml

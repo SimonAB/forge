@@ -7,6 +7,7 @@ tiny HTML page that navigates to the real Mail URI in the system browser/handler
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import signal
@@ -52,7 +53,7 @@ def write_mail_open_record(forge_home: Path, digest: str, mail_uri: str) -> Path
 
 
 def read_mail_open_record(forge_home: Path, digest: str) -> str | None:
-    """Return the stored Mail URI for a digest, if present."""
+    """Return the stored Mail URI for a digest, if present and valid."""
     path = mail_open_record_path(forge_home, digest)
     if not path.is_file():
         return None
@@ -61,7 +62,12 @@ def read_mail_open_record(forge_home: Path, digest: str) -> str | None:
     except (OSError, json.JSONDecodeError):
         return None
     uri = data.get("uri") if isinstance(data, dict) else None
-    return str(uri).strip() if uri else None
+    if not uri:
+        return None
+    clean = str(uri).strip()
+    if not clean.lower().startswith("message:"):
+        return None
+    return clean
 
 
 def health_url(*, port: int = MAIL_OPEN_PORT) -> str:
@@ -116,31 +122,42 @@ def ensure_mail_open_httpd(
     return httpd_is_up(port=port)
 
 
-def _html_trampoline(mail_uri: str) -> bytes:
-    """Return an HTML page that navigates to the Mail message URI."""
-    # Escape for HTML attribute / JS string contexts.
+def render_mail_trampoline(mail_uri: str) -> str:
+    """Return an HTML trampoline page that navigates to a ``message:`` URI."""
+    clean = (mail_uri or "").strip()
+    if not clean.lower().startswith("message:"):
+        raise ValueError(f"not a Mail message URI: {mail_uri!r}")
     safe = (
-        mail_uri.replace("&", "&amp;")
-        .replace('"', "&quot;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
+        html.escape(clean, quote=True)
+        .replace("\r", "&#13;")
+        .replace("\n", "&#10;")
     )
-    js_safe = mail_uri.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "")
-    html = f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta http-equiv="refresh" content="0;url={safe}">
-  <title>Open in Mail</title>
-  <script>location.replace('{js_safe}');</script>
-</head>
-<body>
-  <p><a href="{safe}">Open in Mail</a></p>
-  <p>If Mail did not open, click the link above.</p>
-</body>
-</html>
-"""
-    return html.encode("utf-8")
+    js_literal = (
+        json.dumps(clean)
+        .replace("<", "\\u003c")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+    return (
+        "<!DOCTYPE html>\n"
+        '<html lang="en">\n'
+        "<head>\n"
+        '  <meta charset="utf-8">\n'
+        f'  <meta http-equiv="refresh" content="0;url={safe}">\n'
+        "  <title>Open in Mail</title>\n"
+        f"  <script>location.replace({js_literal});</script>\n"
+        "</head>\n"
+        "<body>\n"
+        f'  <p><a href="{safe}">Open in Mail</a></p>\n'
+        "  <p>If Mail did not open, click the link above.</p>\n"
+        "</body>\n"
+        "</html>\n"
+    )
+
+
+def _html_trampoline(mail_uri: str) -> bytes:
+    """Return an encoded HTML page that navigates to the Mail message URI."""
+    return render_mail_trampoline(mail_uri).encode("utf-8")
 
 
 def make_handler(forge_home: Path) -> type[BaseHTTPRequestHandler]:

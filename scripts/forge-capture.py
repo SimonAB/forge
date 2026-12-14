@@ -282,16 +282,16 @@ def reveal_superproductivity_inbox(forge_home: Path) -> None:
     python = sys.executable
     # Detached helper: survive Service teardown; beat Forge's post-Service focus.
     # Forge stays LSUIElement/accessory; just focus SP Inbox (no Forge hide thrash).
-    helper = f"""
-sleep 0.25
-"{python}" "{focus_script}" "{INBOX_PROJECT_ID}" >/dev/null 2>&1 || true
-open -a "Super Productivity" >/dev/null 2>&1 || true
-osascript >/dev/null 2>&1 <<'OSA' || true
-tell application "Super Productivity" to activate
-OSA
-"""
+    helper = (
+        "sleep 0.25\n"
+        '"$1" "$2" "$3" >/dev/null 2>&1 || true\n'
+        'open -a "Super Productivity" >/dev/null 2>&1 || true\n'
+        "osascript >/dev/null 2>&1 <<'OSA' || true\n"
+        'tell application "Super Productivity" to activate\n'
+        "OSA\n"
+    )
     subprocess.Popen(
-        ["/bin/bash", "-c", helper],
+        ["/bin/bash", "-c", helper, "_", python, str(focus_script), INBOX_PROJECT_ID],
         start_new_session=True,
         cwd=str(forge_home),
     )

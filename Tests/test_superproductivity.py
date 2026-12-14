@@ -2,23 +2,33 @@
 
 from __future__ import annotations
 
+import io
+import json
+import os
+import shutil
+import stat
 import tempfile
 import unittest
+import urllib.error
 from datetime import date
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
 
+from forge_tasks_world import superproductivity as sp_mod  # noqa: E402
 from forge_tasks_world.superproductivity import (  # noqa: E402
     DEFAULT_ENDPOINT,
+    SuperProductivityClient,
     SuperProductivityConfig,
+    SuperProductivityError,
     SpTaskStore,
     INBOX_PROJECT_ID,
     combine_notes,
     config_from_yaml_text,
     defer_blocks_export,
+    keychain_token,
     load_ledger,
     merge_snapshots,
     save_ledger,
@@ -194,6 +204,128 @@ superproductivity:
             external_backend="super-productivity",
         )
         self.assertEqual(sync_snapshot(task)["notes"], "Body")
+
+    def test_task_id_path_params_are_url_encoded(self):
+        client = SuperProductivityClient(SuperProductivityConfig(enabled=True), token="tok")
+        with patch.object(client, "request", return_value={}) as req_mock:
+            client.update_task("../projects/evil?x=1", {"isDone": True})
+            client.start_task("a/b#c")
+            client.delete_task("a/b?c=1")
+            store = SpTaskStore(Path("/unused"), client)
+            store.get_open_link("a/b?c=1")
+
+        self.assertEqual(
+            [call.args[:2] for call in req_mock.call_args_list],
+            [
+                ("PATCH", "/tasks/..%2Fprojects%2Fevil%3Fx%3D1"),
+                ("POST", "/tasks/a%2Fb%23c/start"),
+                ("DELETE", "/tasks/a%2Fb%3Fc%3D1"),
+                ("GET", "/tasks/a%2Fb%3Fc%3D1"),
+            ],
+        )
+
+    def test_stash_file_rejects_traversal_and_uses_copy2(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            forge_home = Path(tmp) / "forge"
+            forge_home.mkdir()
+            src = Path(tmp) / "note.txt"
+            src.write_text("payload", encoding="utf-8")
+            store = SpTaskStore(forge_home, Mock())
+
+            for bad_id in ("", "   ", ".", "..", "../escape", "a/b", "a\\b", "/abs"):
+                with self.subTest(bad_id=bad_id):
+                    with self.assertRaises(ValueError):
+                        store._stash_file(bad_id, src)
+
+            # Symlink inside inbox_dir pointing outside must also be rejected.
+            outside = Path(tmp) / "outside"
+            outside.mkdir()
+            store.inbox_dir.mkdir(parents=True, exist_ok=True)
+            (store.inbox_dir / "sym").symlink_to(outside)
+            with self.assertRaises(ValueError):
+                store._stash_file("sym", src)
+
+            with patch.object(sp_mod.shutil, "copy2", wraps=shutil.copy2) as copy2_mock:
+                stashed = store._stash_file("task_123", src)
+            copy2_mock.assert_called_once_with(src, stashed)
+            self.assertEqual(stashed, (store.inbox_dir / "task_123" / "note.txt").resolve())
+            self.assertEqual(stashed.read_text(encoding="utf-8"), "payload")
+
+    def test_redacts_instance_token_when_env_unset(self):
+        secret = "file-or-keychain-secret-token-xyz"
+        client = SuperProductivityClient(SuperProductivityConfig(enabled=True), token=secret)
+        clean_env = {k: v for k, v in os.environ.items() if k != "FORGE_SP_TOKEN"}
+
+        with patch.dict(os.environ, clean_env, clear=True):
+            # 1. HTTPError body containing the token
+            http_err = urllib.error.HTTPError(
+                DEFAULT_ENDPOINT + "/tasks",
+                401,
+                "Unauthorized",
+                hdrs={},
+                fp=io.BytesIO(json.dumps({"error": {"message": f"bad token {secret}"}}).encode()),
+            )
+            fake_opener = Mock()
+            fake_opener.open.side_effect = http_err
+            with patch.object(sp_mod.urllib.request, "build_opener", return_value=fake_opener):
+                with self.assertRaises(SuperProductivityError) as ctx:
+                    client.request("GET", "/tasks")
+            self.assertNotIn(secret, str(ctx.exception))
+            self.assertIn("[redacted]", str(ctx.exception))
+
+            # 2. URLError containing the token
+            fake_opener.open.side_effect = urllib.error.URLError(f"failed for {secret}")
+            with patch.object(sp_mod.urllib.request, "build_opener", return_value=fake_opener):
+                with self.assertRaises(SuperProductivityError) as ctx:
+                    client.request("GET", "/tasks")
+            self.assertNotIn(secret, str(ctx.exception))
+            self.assertIn("[redacted]", str(ctx.exception))
+
+            # 3. Envelope error response containing the token
+            fake_resp = Mock()
+            fake_resp.geturl.return_value = DEFAULT_ENDPOINT + "/tasks"
+            fake_resp.read.return_value = json.dumps(
+                {"ok": False, "error": {"message": f"denied {secret}"}}
+            ).encode()
+            fake_resp.__enter__ = Mock(return_value=fake_resp)
+            fake_resp.__exit__ = Mock(return_value=False)
+            fake_opener.open.side_effect = None
+            fake_opener.open.return_value = fake_resp
+            with patch.object(sp_mod.urllib.request, "build_opener", return_value=fake_opener):
+                with self.assertRaises(SuperProductivityError) as ctx:
+                    client.request("GET", "/tasks")
+            self.assertNotIn(secret, str(ctx.exception))
+            self.assertIn("[redacted]", str(ctx.exception))
+
+    def test_fallback_token_file_created_with_0600_atomically(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_home = Path(tmp)
+            clean_env = {k: v for k, v in os.environ.items() if k != "FORGE_SP_TOKEN"}
+            failed_proc = Mock(returncode=1, stdout="")
+            open_calls: list[tuple] = []
+            real_open = os.open
+
+            def spy_open(path, flags, mode=0o777, *args, **kwargs):
+                open_calls.append((Path(path), flags, mode))
+                return real_open(path, flags, mode, *args, **kwargs)
+
+            with (
+                patch.dict(os.environ, clean_env, clear=True),
+                patch.object(sp_mod.Path, "home", return_value=fake_home),
+                patch.object(sp_mod.subprocess, "run", return_value=failed_proc),
+                patch("getpass.getpass", return_value="secret-token-value"),
+                patch.object(sp_mod.os, "open", side_effect=spy_open),
+            ):
+                tok = keychain_token(prompt=True)
+
+            self.assertEqual(tok, "secret-token-value")
+            token_path = fake_home / ".config" / "forge" / "superproductivity.token"
+            self.assertEqual(token_path.read_text(encoding="utf-8"), "secret-token-value\n")
+            self.assertEqual(stat.S_IMODE(token_path.stat().st_mode), 0o600)
+            self.assertEqual(
+                open_calls,
+                [(token_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)],
+            )
 
 
 if __name__ == "__main__":

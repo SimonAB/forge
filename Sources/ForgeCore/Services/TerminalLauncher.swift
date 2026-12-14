@@ -111,24 +111,31 @@ public struct TerminalLauncher: Sendable {
     /// Writes the command to a script file and launches the terminal with that script so the command always runs correctly.
     /// After the command runs, starts an interactive shell so you can keep using the window.
     /// When Auto / Herdr / tmux is selected, prefers a live herdr or tmux session if present.
-    public func run(_ command: String, workingDirectory: String? = nil) {
+    /// Builds the body of the temporary shell script used by `run(_:workingDirectory:)`.
+    static func buildRunScriptBody(
+        command: String,
+        workingDirectory: String?,
+        augmentedPATH: String = ExecutablePathResolver.augmentedPATH()
+    ) -> String {
         // GUI apps often lack ~/bin and ~/.local/bin; use the shared resolver layout.
-        let pathLine = "export PATH=\"\(ExecutablePathResolver.augmentedPATH())\""
+        let pathLine = "export PATH=\(shellSingleQuoted(augmentedPATH))"
         let cdLine: String
         if let wd = workingDirectory, !wd.isEmpty {
-            let escapedWd = wd.replacingOccurrences(of: "\\", with: "\\\\")
-                .replacingOccurrences(of: "\"", with: "\\\"")
-            cdLine = "cd \"\(escapedWd)\""
+            cdLine = "cd \(shellSingleQuoted(wd))"
         } else {
             cdLine = "true"
         }
-        let fullCommand = """
+        return """
         \(pathLine)
         \(cdLine)
         \(command)
         exec /opt/homebrew/bin/zsh -i
 
         """
+    }
+
+    public func run(_ command: String, workingDirectory: String? = nil) {
+        let fullCommand = Self.buildRunScriptBody(command: command, workingDirectory: workingDirectory)
         guard let scriptURL = Self.writeCommandScript(fullCommand) else { return }
 
         if preferMultiplexers,
@@ -168,15 +175,11 @@ public struct TerminalLauncher: Sendable {
 
     // MARK: - Terminal Launch
 
-    /// Activate terminal, open a new tab (Cmd+T), and execute the script command.
-    private func launchInNewTab(appName: String, scriptURL: URL) {
-        let escapedPath = scriptURL.path.replacingOccurrences(of: "'", with: "'\\''")
-        let shellCommand = "/opt/homebrew/bin/zsh '\(escapedPath)'"
-        let escapedShellCommand = shellCommand
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-        let escapedAppName = appName.replacingOccurrences(of: "\"", with: "\\\"")
-        let script = """
+    /// Build AppleScript that activates `appName`, opens a new tab (Cmd+T), and types `shellCommand`.
+    static func newTabAppleScript(appName: String, shellCommand: String) -> String {
+        let escapedShellCommand = escapeAppleScript(shellCommand)
+        let escapedAppName = escapeAppleScript(appName)
+        return """
         tell application "\(escapedAppName)" to activate
         delay 0.25
         tell application "System Events"
@@ -186,16 +189,13 @@ public struct TerminalLauncher: Sendable {
             key code 36
         end tell
         """
-        runAppleScript(script)
-        Self.scheduleScriptDeletion(scriptURL, delay: 60)
     }
 
-    /// Use Ghostty surface configuration so the command runs directly (no `input text` into the shell).
-    private func launchGhostty(scriptURL: URL) {
-        let escapedPath = scriptURL.path.replacingOccurrences(of: "\"", with: "\\\"")
-        let zshRun = "/opt/homebrew/bin/zsh \"\(escapedPath)\""
-        let escapedCommand = Self.escapeForAppleScriptDoubleQuoted(zshRun)
-        let script = """
+    /// Build AppleScript that launches `scriptPath` in a new Ghostty tab via surface configuration.
+    static func ghosttyScriptAppleScript(scriptPath: String) -> String {
+        let zshRun = "/opt/homebrew/bin/zsh \(shellSingleQuoted(scriptPath))"
+        let escapedCommand = escapeAppleScript(zshRun)
+        return """
         tell application "Ghostty"
             activate
             if (count of windows) = 0 then
@@ -208,6 +208,19 @@ public struct TerminalLauncher: Sendable {
             set newTab to new tab in win with configuration cfg
         end tell
         """
+    }
+
+    /// Activate terminal, open a new tab (Cmd+T), and execute the script command.
+    private func launchInNewTab(appName: String, scriptURL: URL) {
+        let shellCommand = "/opt/homebrew/bin/zsh \(Self.shellSingleQuoted(scriptURL.path))"
+        let script = Self.newTabAppleScript(appName: appName, shellCommand: shellCommand)
+        runAppleScript(script)
+        Self.scheduleScriptDeletion(scriptURL, delay: 60)
+    }
+
+    /// Use Ghostty surface configuration so the command runs directly (no `input text` into the shell).
+    private func launchGhostty(scriptURL: URL) {
+        let script = Self.ghosttyScriptAppleScript(scriptPath: scriptURL.path)
         runAppleScript(script)
         Self.scheduleScriptDeletion(scriptURL, delay: 60)
     }
@@ -218,8 +231,7 @@ public struct TerminalLauncher: Sendable {
         _ = runProcess("/usr/bin/open", arguments: ["-a", "kitty.app"])
         Thread.sleep(forTimeInterval: 0.2)
 
-        let escapedPath = scriptURL.path.replacingOccurrences(of: "'", with: "'\\''")
-        let command = "/opt/homebrew/bin/zsh '\(escapedPath)'"
+        let command = "/opt/homebrew/bin/zsh \(Self.shellSingleQuoted(scriptURL.path))"
         let launched = runProcess(
             "/Applications/kitty.app/Contents/MacOS/kitty",
             arguments: ["@", "launch", "--type=tab", command]
@@ -234,11 +246,8 @@ public struct TerminalLauncher: Sendable {
 
     /// Use iTerm AppleScript automation to open a tab and run the command.
     private func launchITerm(scriptURL: URL) {
-        let path = scriptURL.path.replacingOccurrences(of: "'", with: "'\\''")
-        let command = "/opt/homebrew/bin/zsh '\(path)'"
-        let escapedCommand = command
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
+        let command = "/opt/homebrew/bin/zsh \(Self.shellSingleQuoted(scriptURL.path))"
+        let escapedCommand = Self.escapeAppleScript(command)
         let script = """
         tell application id "com.googlecode.iterm2"
             activate
@@ -257,11 +266,8 @@ public struct TerminalLauncher: Sendable {
 
     /// Use Terminal AppleScript to run command in a new tab in the front window.
     private func launchTerminal(scriptURL: URL) {
-        let path = scriptURL.path.replacingOccurrences(of: "'", with: "'\\''")
-        let command = "/opt/homebrew/bin/zsh '\(path)'"
-        let escapedCommand = command
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
+        let command = "/opt/homebrew/bin/zsh \(Self.shellSingleQuoted(scriptURL.path))"
+        let escapedCommand = Self.escapeAppleScript(command)
         let script = """
         tell application "Terminal"
             activate
@@ -283,9 +289,41 @@ public struct TerminalLauncher: Sendable {
     // MARK: - Warp launch configurations
 
     /// Escapes a string for YAML double-quoted scalars under `~/.warp/launch_configurations/`.
-    private static func escapeForWarpYamlDoubleQuoted(_ value: String) -> String {
+    static func escapeForWarpYamlDoubleQuoted(_ value: String) -> String {
         value.replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\r", with: "\\r")
+            .replacingOccurrences(of: "\n", with: "\\n")
+            .replacingOccurrences(of: "\t", with: "\\t")
+    }
+
+    /// Builds a Warp launch configuration YAML document with YAML-escaped double-quoted scalars.
+    static func warpLaunchYaml(configName: String, cwd: String, execCommand: String) -> String {
+        let cwdYaml = escapeForWarpYamlDoubleQuoted(cwd)
+        let execYaml = escapeForWarpYamlDoubleQuoted(execCommand)
+        return """
+        ---
+        name: \(configName)
+        windows:
+          - tabs:
+              - layout:
+                  cwd: "\(cwdYaml)"
+                  commands:
+                    - exec: "\(execYaml)"
+        """
+    }
+
+    /// Builds a Warp launch configuration YAML document to execute a script file with zsh.
+    static func warpRunScriptYaml(configName: String, homeDirectory: String, scriptPath: String) -> String {
+        let execCommand = "/opt/homebrew/bin/zsh \(shellSingleQuoted(scriptPath))"
+        return warpLaunchYaml(configName: configName, cwd: homeDirectory, execCommand: execCommand)
+    }
+
+    /// Builds a Warp launch configuration YAML document to open a file in Neovim/vim.
+    static func warpOpenNeovimYaml(configName: String, workingDirectory: String, filePath: String) -> String {
+        let target = neovimFilePathForInvocation(filePath: filePath, workingDirectory: workingDirectory)
+        let execCommand = "\(neovimShellCommandName) \(shellSingleQuoted(target))"
+        return warpLaunchYaml(configName: configName, cwd: workingDirectory, execCommand: execCommand)
     }
 
     /// URL to open a named Warp launch configuration (`warp://launch/…`).
@@ -306,18 +344,7 @@ public struct TerminalLauncher: Sendable {
 
         let configName = "forge-\(UUID().uuidString.prefix(8))"
         let yamlURL = URL(fileURLWithPath: (launchDir as NSString).appendingPathComponent("\(configName).yaml"))
-        let scriptPath = Self.escapeForWarpYamlDoubleQuoted(scriptURL.path)
-        let homePath = Self.escapeForWarpYamlDoubleQuoted(home)
-        let yaml = """
-        ---
-        name: \(configName)
-        windows:
-          - tabs:
-              - layout:
-                  cwd: "\(homePath)"
-                  commands:
-                    - exec: "/opt/homebrew/bin/zsh \\"\(scriptPath)\\""
-        """
+        let yaml = Self.warpRunScriptYaml(configName: configName, homeDirectory: home, scriptPath: scriptURL.path)
         guard (try? yaml.write(to: yamlURL, atomically: true, encoding: .utf8)) != nil else {
             launchInNewTab(appName: "Warp", scriptURL: scriptURL)
             return
@@ -335,22 +362,21 @@ public struct TerminalLauncher: Sendable {
     // MARK: - Terminal editor (vim / Neovim)
 
     /// Single-quote a string for POSIX shell words (`'a'\''b'` for embedded quotes).
-    private static func shellSingleQuoted(_ s: String) -> String {
+    static func shellSingleQuoted(_ s: String) -> String {
         "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     /// Escape content for use inside an AppleScript double-quoted string.
-    private static func escapeForAppleScriptDoubleQuoted(_ s: String) -> String {
+    static func escapeAppleScript(_ s: String) -> String {
         s.replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\r", with: "\\r")
+            .replacingOccurrences(of: "\n", with: "\\n")
     }
 
-    /// Escape for a double-quoted argument to `zsh -c` (used by iTerm / Terminal / Warp YAML).
-    private static func escapeForDoubleQuotedZshC(_ s: String) -> String {
-        s.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-            .replacingOccurrences(of: "$", with: "\\$")
-            .replacingOccurrences(of: "`", with: "\\`")
+    /// Build a `/opt/homebrew/bin/zsh -c '...'` invocation with single-quoted command argument.
+    static func zshCCommand(for line: String) -> String {
+        "/opt/homebrew/bin/zsh -c \(shellSingleQuoted(line))"
     }
 
     private static func resolvedNeovimExecutablePath() -> String {
@@ -468,7 +494,7 @@ public struct TerminalLauncher: Sendable {
     private static func neovimEnvironmentListForAppleScript() -> String {
         neovimEnvironmentPairs().map { k, v in
             let pair = "\(k)=\(v)"
-            return "\"\(escapeForAppleScriptDoubleQuoted(pair))\""
+            return "\"\(escapeAppleScript(pair))\""
         }.joined(separator: ", ")
     }
 
@@ -479,7 +505,7 @@ public struct TerminalLauncher: Sendable {
     }
 
     /// Short shell line: `cd 'wd' && vim 'relative-or-absolute-file'` (for terminals without structured env).
-    private static func neovimShellInvocation(filePath: String, workingDirectory: String) -> String {
+    static func neovimShellInvocation(filePath: String, workingDirectory: String) -> String {
         let target = neovimFilePathForInvocation(filePath: filePath, workingDirectory: workingDirectory)
         return "cd \(shellSingleQuoted(workingDirectory)) && \(neovimShellCommandName) \(shellSingleQuoted(target))"
     }
@@ -487,8 +513,8 @@ public struct TerminalLauncher: Sendable {
     private func launchGhosttyOpenNeovim(filePath: String, workingDirectory: String) {
         let target = Self.neovimFilePathForInvocation(filePath: filePath, workingDirectory: workingDirectory)
         let cmd = "\(Self.neovimShellCommandName) \(Self.shellSingleQuoted(target))"
-        let wdAS = Self.escapeForAppleScriptDoubleQuoted(workingDirectory)
-        let cmdAS = Self.escapeForAppleScriptDoubleQuoted(cmd)
+        let wdAS = Self.escapeAppleScript(workingDirectory)
+        let cmdAS = Self.escapeAppleScript(cmd)
         let envList = Self.neovimEnvironmentListForAppleScript()
         let script = """
         tell application "Ghostty"
@@ -525,8 +551,8 @@ public struct TerminalLauncher: Sendable {
 
     private func launchITermOpenNeovim(filePath: String, workingDirectory: String) {
         let line = Self.neovimShellInvocation(filePath: filePath, workingDirectory: workingDirectory)
-        let zshCmd = "/opt/homebrew/bin/zsh -c \"\(Self.escapeForDoubleQuotedZshC(line))\""
-        let escapedCommand = Self.escapeForAppleScriptDoubleQuoted(zshCmd)
+        let zshCmd = Self.zshCCommand(for: line)
+        let escapedCommand = Self.escapeAppleScript(zshCmd)
         let script = """
         tell application id "com.googlecode.iterm2"
             activate
@@ -544,8 +570,8 @@ public struct TerminalLauncher: Sendable {
 
     private func launchTerminalOpenNeovim(filePath: String, workingDirectory: String) {
         let line = Self.neovimShellInvocation(filePath: filePath, workingDirectory: workingDirectory)
-        let zshCmd = "/opt/homebrew/bin/zsh -c \"\(Self.escapeForDoubleQuotedZshC(line))\""
-        let escapedCommand = Self.escapeForAppleScriptDoubleQuoted(zshCmd)
+        let zshCmd = Self.zshCCommand(for: line)
+        let escapedCommand = Self.escapeAppleScript(zshCmd)
         let script = """
         tell application "Terminal"
             activate
@@ -571,22 +597,13 @@ public struct TerminalLauncher: Sendable {
             return
         }
 
-        let target = Self.neovimFilePathForInvocation(filePath: filePath, workingDirectory: workingDirectory)
         let configName = "forge-nvim-\(UUID().uuidString.prefix(8))"
         let yamlURL = URL(fileURLWithPath: (launchDir as NSString).appendingPathComponent("\(configName).yaml"))
-        let cwdYaml = Self.escapeForWarpYamlDoubleQuoted(workingDirectory)
-        let editorYaml = Self.escapeForWarpYamlDoubleQuoted(Self.neovimShellCommandName)
-        let fileYaml = Self.escapeForWarpYamlDoubleQuoted(target)
-        let yaml = """
-        ---
-        name: \(configName)
-        windows:
-          - tabs:
-              - layout:
-                  cwd: "\(cwdYaml)"
-                  commands:
-                    - exec: "\(editorYaml) \\"\(fileYaml)\\""
-        """
+        let yaml = Self.warpOpenNeovimYaml(
+            configName: configName,
+            workingDirectory: workingDirectory,
+            filePath: filePath
+        )
         guard (try? yaml.write(to: yamlURL, atomically: true, encoding: .utf8)) != nil else {
             launchNeovimFallbackKeystroke(filePath: filePath, workingDirectory: workingDirectory)
             return
@@ -644,19 +661,7 @@ public struct TerminalLauncher: Sendable {
     /// Last-resort: short `cd … && nvim …` keystrokes (no long `export` paste).
     private func launchNeovimFallbackKeystroke(filePath: String, workingDirectory: String) {
         let line = Self.neovimShellInvocation(filePath: filePath, workingDirectory: workingDirectory)
-        let escapedShellLine = Self.escapeForAppleScriptDoubleQuoted(line)
-        let appName = terminalApp
-        let escapedAppName = appName.replacingOccurrences(of: "\"", with: "\\\"")
-        let script = """
-        tell application "\(escapedAppName)" to activate
-        delay 0.25
-        tell application "System Events"
-            keystroke "t" using command down
-            delay 0.15
-            keystroke "\(escapedShellLine)"
-            key code 36
-        end tell
-        """
+        let script = Self.newTabAppleScript(appName: terminalApp, shellCommand: line)
         runAppleScript(script)
     }
 
@@ -689,8 +694,7 @@ public struct TerminalLauncher: Sendable {
         // Empirically, cmux needs a longer readiness delay before pane input executes.
         Thread.sleep(forTimeInterval: 1.5)
 
-        let escapedPath = scriptURL.path.replacingOccurrences(of: "'", with: "'\\''")
-        let command = "/opt/homebrew/bin/zsh '\(escapedPath)'"
+        let command = "/opt/homebrew/bin/zsh \(Self.shellSingleQuoted(scriptURL.path))"
         let sent = runProcess(
             cmuxBinaryPath,
             arguments: ["send", "--workspace", workspace, "--surface", surface, command]
@@ -820,7 +824,7 @@ public struct TerminalLauncher: Sendable {
     /// Try herdr then tmux (or a forced backend). Failures are silent — caller falls back to a GUI terminal.
     private func tryLaunchScriptViaMultiplexer(scriptURL: URL, workingDirectory: String?) -> Bool {
         let label = TerminalMultiplexerSupport.label(forWorkingDirectory: workingDirectory)
-        let command = "/opt/homebrew/bin/zsh '\(scriptURL.path.replacingOccurrences(of: "'", with: "'\\''"))'"
+        let command = "/opt/homebrew/bin/zsh \(Self.shellSingleQuoted(scriptURL.path))"
         for kind in multiplexerOrder() {
             switch kind {
             case .herdr:

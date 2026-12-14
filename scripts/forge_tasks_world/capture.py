@@ -12,6 +12,7 @@ from pathlib import Path
 import subprocess
 from urllib.parse import quote, urlparse, unquote
 
+from .mail_open_http import render_mail_trampoline
 from .world_db import WorldDatabase
 from .toml_io import (
     TaskRecord,
@@ -243,24 +244,7 @@ def ensure_mail_open_html(forge_home: Path, mail_uri: str) -> Path:
         encoding="utf-8",
     )
     path = directory / f"{digest}.html"
-    safe = (
-        clean.replace("&", "&amp;")
-        .replace('"', "&quot;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-    )
-    js_safe = clean.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "")
-    body = (
-        "<!DOCTYPE html>\n"
-        '<html lang="en"><head>\n'
-        '<meta charset="utf-8">\n'
-        f'<meta http-equiv="refresh" content="0;url={safe}">\n'
-        "<title>Open in Mail</title>\n"
-        f"<script>location.replace('{js_safe}');</script>\n"
-        "</head><body>\n"
-        f'<p><a href="{safe}">Open in Mail</a></p>\n'
-        "</body></html>\n"
-    )
+    body = render_mail_trampoline(clean)
     if not path.is_file() or path.read_text(encoding="utf-8") != body:
         path.write_text(body, encoding="utf-8")
     return path
@@ -292,6 +276,12 @@ def uri_from_mail_open_file(path: Path) -> str | None:
             text = path.read_text(encoding="utf-8")
         except OSError:
             return None
+        match = re.search(r'location\.replace\(("(?:\\.|[^"\\])*")\)', text)
+        if match:
+            try:
+                return str(json.loads(match.group(1))).strip()
+            except json.JSONDecodeError:
+                pass
         match = re.search(r"location\.replace\('([^']+)'\)", text)
         if match:
             return match.group(1).strip()
